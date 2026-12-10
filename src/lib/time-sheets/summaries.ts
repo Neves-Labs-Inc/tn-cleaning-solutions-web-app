@@ -5,7 +5,7 @@ import type { FlagKind, SessionView } from "./session-view.ts";
 // Open shifts never count toward minutes: their end isn't known yet. Removed sessions never
 // count at all: they stay listed, struck through, but are not hours worked on the crew.
 
-export type CleanerRef = { id: string; full_name: string };
+export type CleanerRef = { id: string; full_name: string; isActive: boolean };
 
 export type CleanerSummary = {
   cleaner: CleanerRef;
@@ -54,6 +54,13 @@ export function summarizeCleaners(views: SessionView[], cleaners: CleanerRef[]):
         views.filter((view) => view.cleanerId === cleaner.id),
       ),
     );
+}
+
+// Active Cleaners always; an inactive one only when she has a session in the views, removed ones
+// included (the Time sheet lists them). `cleaners` is the non-archived roster.
+export function selectListedCleaners(cleaners: CleanerRef[], views: SessionView[]): CleanerRef[] {
+  const withSessions = new Set(views.map((view) => view.cleanerId));
+  return cleaners.filter((cleaner) => cleaner.isActive || withSessions.has(cleaner.id));
 }
 
 // Folds case and accents so "barbara" finds "Bárbara".

@@ -14,6 +14,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import StatusBadge, { activeStateBadge } from "@/components/ui/status-badge";
 import {
   Table,
   TableBody,
@@ -27,9 +28,11 @@ import type { CleanerSummary } from "@/lib/time-sheets/summaries";
 import { cn } from "@/lib/utils";
 
 type CleanerSummaryListProps = {
-  // Already narrowed by the search; `totalCount` is every active Cleaner.
+  // Already narrowed by the search; `totalCount` is every listed Cleaner.
   summaries: CleanerSummary[];
   totalCount: number;
+  // Non-archived employees, listed or not: tells "no roster" from "nobody listed this week".
+  rosterCount: number;
   range: WeekRange;
   q?: string;
 };
@@ -44,6 +47,7 @@ const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50
 const PENDING_DIM_CLASS_NAME =
   "transition-opacity duration-fast group-data-pending/search:opacity-60";
 const INVITE_PATH = "/solutions/employees/invite";
+const INACTIVE_BADGE = activeStateBadge(false);
 
 function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -83,10 +87,29 @@ function NoMatch({ q, range }: NoMatchProps): React.ReactNode {
 export default function CleanerSummaryList({
   summaries,
   totalCount,
+  rosterCount,
   range,
   q,
 }: CleanerSummaryListProps): React.ReactNode {
   const search = q?.trim() ?? "";
+
+  if (totalCount === 0 && rosterCount > 0) {
+    return (
+      <div className="rounded-lg bg-card ring-1 ring-foreground/10">
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <UsersRound aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No active Cleaners</EmptyTitle>
+            <EmptyDescription>
+              Deactivated Cleaners show here in weeks they have hours.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
+    );
+  }
 
   if (totalCount === 0) {
     return (
@@ -149,9 +172,16 @@ export default function CleanerSummaryList({
               )}
             >
               <div className="min-w-0 space-y-2">
-                <p className="text-base font-semibold break-words">
-                  {summary.cleaner.full_name}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-base font-semibold break-words">
+                    {summary.cleaner.full_name}
+                  </p>
+                  {summary.cleaner.isActive ? null : (
+                    <StatusBadge tone={INACTIVE_BADGE.tone}>
+                      {INACTIVE_BADGE.label}
+                    </StatusBadge>
+                  )}
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {pluralize(summary.sessionCount, "session")}
                   {summary.openCount > 0 ? ` · ${summary.openCount} open` : ""}
@@ -209,6 +239,11 @@ export default function CleanerSummaryList({
                   >
                     {summary.cleaner.full_name}
                   </Link>
+                  {summary.cleaner.isActive ? null : (
+                    <StatusBadge tone={INACTIVE_BADGE.tone} className="ml-2 align-middle">
+                      {INACTIVE_BADGE.label}
+                    </StatusBadge>
+                  )}
                   {summary.openCount > 0 ? (
                     <p className="text-xs text-muted-foreground">
                       {summary.openCount} still open, not counted

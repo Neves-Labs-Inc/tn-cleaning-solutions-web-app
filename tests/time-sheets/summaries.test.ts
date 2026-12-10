@@ -4,15 +4,16 @@ import { describe, it } from "node:test";
 import { buildSessionView } from "../../src/lib/time-sheets/session-view.ts";
 import {
   filterSummariesByName,
+  selectListedCleaners,
   summarizeCleanerMonth,
   summarizeCleaners,
 } from "../../src/lib/time-sheets/summaries.ts";
 import { sessionRow } from "./fixtures.ts";
 
 const AFTER_GRACE = new Date("2026-10-14T20:00:00Z");
-const ANA = { id: "ana", full_name: "Ana Souza" };
-const BIA = { id: "bia", full_name: "Bia Lima" };
-const CARLA = { id: "carla", full_name: "Carla Dias" };
+const ANA = { id: "ana", full_name: "Ana Souza", isActive: true };
+const BIA = { id: "bia", full_name: "Bia Lima", isActive: true };
+const CARLA = { id: "carla", full_name: "Carla Dias", isActive: true };
 
 function viewFor(
   cleaner: { id: string; full_name: string },
@@ -199,8 +200,8 @@ describe("summarizeCleanerMonth", () => {
 });
 
 describe("filterSummariesByName", () => {
-  const BARBARA = { id: "barbara", full_name: "Bárbara Silva" };
-  const JULIANA = { id: "juliana", full_name: "Juliana Reis" };
+  const BARBARA = { id: "barbara", full_name: "Bárbara Silva", isActive: true };
+  const JULIANA = { id: "juliana", full_name: "Juliana Reis", isActive: true };
   const summaries = summarizeCleaners([], [JULIANA, BARBARA, ANA]);
   const namesFor = (query: string) =>
     filterSummariesByName(summaries, query).map((row) => row.cleaner.full_name);
@@ -211,7 +212,7 @@ describe("filterSummariesByName", () => {
 
   it("matches without regard to accents, in both directions", () => {
     assert.deepEqual(namesFor("barbara"), ["Bárbara Silva"]);
-    const plain = summarizeCleaners([], [{ id: "b", full_name: "Barbara Lima" }]);
+    const plain = summarizeCleaners([], [{ id: "b", full_name: "Barbara Lima", isActive: true }]);
     assert.equal(filterSummariesByName(plain, "bárbara").length, 1);
   });
 
@@ -239,5 +240,51 @@ describe("filterSummariesByName", () => {
       "Bárbara Silva",
       "Juliana Reis",
     ]);
+  });
+});
+
+describe("selectListedCleaners", () => {
+  const OLD = { id: "old", full_name: "Olga Prado", isActive: false };
+  const names = (cleaners: { full_name: string }[]) => cleaners.map((c) => c.full_name);
+
+  it("lists an active Cleaner who has no sessions", () => {
+    assert.deepEqual(names(selectListedCleaners([ANA], [])), ["Ana Souza"]);
+  });
+
+  it("leaves out an inactive Cleaner who has no sessions", () => {
+    const views = [viewFor(ANA, "2026-10-14T13:00:00Z", "2026-10-14T16:00:00Z")];
+
+    assert.deepEqual(names(selectListedCleaners([ANA, OLD], views)), ["Ana Souza"]);
+  });
+
+  it("lists an inactive Cleaner who has a session, still flagged inactive", () => {
+    const views = [viewFor(OLD, "2026-10-14T13:00:00Z", "2026-10-14T16:00:00Z")];
+
+    const listed = selectListedCleaners([ANA, OLD], views);
+
+    assert.deepEqual(
+      listed.map((c) => [c.full_name, c.isActive]),
+      [["Ana Souza", true], ["Olga Prado", false]],
+    );
+  });
+
+  it("lists an inactive Cleaner whose only sessions are removed", () => {
+    const views = [viewFor(OLD, "2026-10-14T13:00:00Z", "2026-10-14T16:00:00Z", true)];
+
+    assert.deepEqual(names(selectListedCleaners([OLD], views)), ["Olga Prado"]);
+  });
+
+  it("never lists a Cleaner who isn't in the given roster, such as an archived one", () => {
+    const views = [viewFor(OLD, "2026-10-14T13:00:00Z", "2026-10-14T16:00:00Z")];
+
+    assert.deepEqual(selectListedCleaners([ANA], views), [ANA]);
+  });
+
+  it("feeds summarizeCleaners so tiles and count see only the listed Cleaners", () => {
+    const views = [viewFor(ANA, "2026-10-14T13:00:00Z", "2026-10-14T16:00:00Z")];
+
+    const rows = summarizeCleaners(views, selectListedCleaners([ANA, OLD], views));
+
+    assert.deepEqual(names(rows.map((row) => row.cleaner)), ["Ana Souza"]);
   });
 });
