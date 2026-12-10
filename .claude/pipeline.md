@@ -20,3 +20,4 @@
 - `supabase test db` on a DB a design reviewer seeded can fail on leftover rows; run `supabase db reset` first.
 - The shared Playwright MCP browser keeps cookies per host, so dev servers on different localhost ports share logins; design reviewers should use playwright-core with a fresh context (cached chromium_headless_shell-1248 via executablePath).
 - The main tree local DB may hold reviewer-made fixtures (e.g. a restrictive RLS policy on jobs to fake Unpriced). Run `supabase db reset` before relying on it. Seed admins with a throwaway address like admin@example.test.
+- `npm run seed:admin` creates the admin from the script's defaults, not `admin@example.test`; read the script for the login. New employees need an auth user first (`employees.user_id` is NOT NULL): create them via the Supabase admin API before inserting rows. Clock sessions live in `appointment_employees`.
