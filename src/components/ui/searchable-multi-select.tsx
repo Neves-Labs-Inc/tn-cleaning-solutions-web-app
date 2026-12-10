@@ -91,9 +91,9 @@ export function SearchableMultiSelect({
                 <Badge
                   key={option.value}
                   variant="secondary"
-                  className={cn('max-w-full min-w-0 rounded-md px-2 text-xs font-medium', badgeClassName)}
+                  className={cn('h-auto min-h-6 max-w-full min-w-0 rounded-md px-2 py-0.5 text-left text-xs font-medium whitespace-normal', badgeClassName)}
                 >
-                  <span className="min-w-0 truncate">{option.label}</span>
+                  <span className="min-w-0 break-words">{option.label}</span>
                   {/* Mouse shortcut at md+ only: phones and keyboards toggle through the 44px popover rows,
                       and a nested tab stop inside the trigger button would be invalid. */}
                   <span
@@ -117,7 +117,7 @@ export function SearchableMultiSelect({
       </PopoverTrigger>
       <PopoverContent className="w-(--anchor-width) max-w-(--available-width) min-w-64 p-0" align="start" side="bottom" sideOffset={4}>
         <Command filter={filterByLabel}>
-          <CommandInput placeholder={searchPlaceholder} className="text-base md:text-xs" />
+          <CommandInput placeholder={searchPlaceholder} className="text-base md:text-sm" />
           <CommandList className="max-h-64 overflow-y-auto">
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
@@ -127,7 +127,7 @@ export function SearchableMultiSelect({
                   value={option.value}
                   keywords={[option.label]}
                   onSelect={() => toggleOption(option.value)}
-                  className="min-h-11 text-base md:min-h-7 md:text-xs"
+                  className="min-h-11 text-base transition-colors duration-fast active:bg-muted md:min-h-7 md:text-sm"
                   data-checked={value.includes(option.value)}
                 >
                   {option.label}
