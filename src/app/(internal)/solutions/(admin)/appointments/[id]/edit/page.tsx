@@ -20,6 +20,8 @@ import {
 import { fetchClientJobRules } from '@/lib/pricing/lookup'
 import { formatCents, UNPRICED_LABEL } from '@/lib/pricing/money'
 import { createClient } from '@/lib/supabase/server'
+import { buildCrewOptions } from '@/lib/appointments/crew-options'
+import { listActiveEmployees, type EmployeeOption } from '@/lib/employees/active'
 import { canEdit, type AppointmentStatus } from '@/lib/appointments/lifecycle'
 import type { IntervalUnit } from '@/lib/appointments/recurrence'
 import { getClockedMinutes } from '@/lib/clocked-minutes'
@@ -49,7 +51,22 @@ type AppointmentRow = PriceableAppointment & {
   status: AppointmentStatus
   manually_completed: boolean
   is_archived: boolean
-  appointment_employees: Array<{ employee_id: string }> | null
+  appointment_employees: Array<{
+    employee_id: string
+    employees: { id: string; full_name: string; is_active: boolean; is_archived: boolean } | null
+  }> | null
+}
+
+// listActiveEmployees throws; the page shows its load-error state instead of error.tsx.
+async function loadActiveEmployees(
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<{ data: EmployeeOption[]; error: Error | null }> {
+  try {
+    return { data: await listActiveEmployees(supabase), error: null }
+  } catch (thrown) {
+    console.error('Error loading active employees:', thrown)
+    return { data: [], error: new Error(EMPLOYEES_ERROR_MESSAGE) }
+  }
 }
 
 export default async function EditAppointmentPage({ params }: EditAppointmentPageProps) {
@@ -70,7 +87,7 @@ export default async function EditAppointmentPage({ params }: EditAppointmentPag
         `
           ${APPOINTMENT_PRICE_COLUMNS},
           location_id, recurrence_series_id, notes, status, manually_completed, is_archived,
-          appointment_employees(employee_id)
+          appointment_employees(employee_id, employees(id, full_name, is_active, is_archived))
         `
       )
       .eq('id', id)
@@ -88,11 +105,7 @@ export default async function EditAppointmentPage({ params }: EditAppointmentPag
       .select('id, name, hourly_rate_cents')
       .eq('is_archived', false)
       .order('name', { ascending: true }),
-    supabase
-      .from('employees')
-      .select('id, full_name')
-      .eq('is_archived', false)
-      .order('full_name', { ascending: true }),
+    loadActiveEmployees(supabase),
     // The appointment's Live claim, if any: a released or Cancelled line claims nothing.
     supabase
       .from('invoice_appointments')
@@ -245,7 +258,10 @@ export default async function EditAppointmentPage({ params }: EditAppointmentPag
             }))}
             jobs={jobRows}
             clientJobRules={clientJobRules}
-            employees={employees ?? []}
+            employees={buildCrewOptions(
+              employees,
+              (typedAppointment.appointment_employees ?? []).flatMap((row) => (row.employees ? [row.employees] : []))
+            )}
             appointment={appointmentFormAppointment}
             recurrenceSeries={recurrenceSeries ?? null}
             invoiceClaim={invoiceClaim}
@@ -255,6 +271,8 @@ export default async function EditAppointmentPage({ params }: EditAppointmentPag
     </div>
   )
 }
+
+const EMPLOYEES_ERROR_MESSAGE = "Couldn't load the crew list. Try again."
 
 const CREW_CLOCKS_ERROR_MESSAGE = "Couldn't load this appointment's clocks. Try again."
 

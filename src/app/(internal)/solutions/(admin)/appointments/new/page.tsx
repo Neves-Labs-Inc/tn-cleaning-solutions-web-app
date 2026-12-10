@@ -8,6 +8,7 @@ import { OUTLINE_PRESS_CLASS_NAME } from '@/components/admin/detail-page/press'
 import { Button } from '@/components/ui/button'
 import PageHeader from '@/components/ui/page-header'
 import { isCalendarDate } from '@/lib/dates/calendar'
+import { listActiveEmployees } from '@/lib/employees/active'
 import { fetchClientJobRules } from '@/lib/pricing/lookup'
 import { toBusinessWallClock } from '@/lib/schedule'
 import { createClient } from '@/lib/supabase/server'
@@ -52,7 +53,7 @@ export default async function NewAppointmentPage({ searchParams }: NewAppointmen
 
   const supabase = await createClient()
 
-  const [{ data: clients, error: clientsError }, { data: jobs, error: jobsError }, { data: employees, error: employeesError }] =
+  const [{ data: clients, error: clientsError }, { data: jobs, error: jobsError }, employeesResult] =
     await Promise.all([
       supabase
         .from('clients')
@@ -65,14 +66,14 @@ export default async function NewAppointmentPage({ searchParams }: NewAppointmen
         .select('id, name, hourly_rate_cents')
         .eq('is_archived', false)
         .order('name', { ascending: true }),
-      supabase
-        .from('employees')
-        .select('id, full_name')
-        .eq('is_active', true)
-        .eq('is_archived', false)
-        .order('full_name', { ascending: true }),
+      // Wrapped so a failed read lands in loadError (the form's error state), not error.tsx.
+      listActiveEmployees(supabase).then(
+        (employees) => ({ employees, error: null }),
+        (error: Error) => ({ employees: [], error })
+      ),
     ])
 
+  const { employees, error: employeesError } = employeesResult
   const loadError = clientsError ?? jobsError ?? employeesError
 
   // Every client × Job pair the form offers, so the calculated total is exact for any pick. A failed
@@ -124,7 +125,7 @@ export default async function NewAppointmentPage({ searchParams }: NewAppointmen
               // Loaded here, not in the browser: client_job_pricing is admin-only and RLS would return
               // an empty set silently (REQ-008).
               clientJobRules={clientJobRules}
-              employees={employees ?? []}
+              employees={employees}
               defaultDate={isDateValue(defaultDate) ? defaultDate : undefined}
             />
           )}

@@ -9,6 +9,7 @@ import SummaryTiles from "@/components/admin/time-sheets/summary-tiles";
 import TimeSheetsSearch from "@/components/admin/time-sheets/time-sheets-search";
 import PageHeader from "@/components/ui/page-header";
 import { singleParam } from "@/lib/admin/list-query";
+import { isActiveEmployee } from "@/lib/employees/active";
 import { createClient } from "@/lib/supabase/server";
 import { buildDrilldownDays } from "@/lib/time-sheets/drilldown-days";
 import { fetchAdminSessions } from "@/lib/time-sheets/queries";
@@ -16,6 +17,7 @@ import { resolveWeekRange, type WeekRange } from "@/lib/time-sheets/range";
 import { buildSessionView } from "@/lib/time-sheets/session-view";
 import {
   filterSummariesByName,
+  selectListedCleaners,
   summarizeCleaners,
   type CleanerRef,
 } from "@/lib/time-sheets/summaries";
@@ -37,16 +39,21 @@ type SummaryPageProps = {
   now: Date;
 };
 
-async function fetchActiveCleaners(): Promise<CleanerRef[]> {
+// Every non-archived employee; SummaryBody narrows it to the listed Cleaners.
+async function fetchTimeSheetCleaners(): Promise<CleanerRef[]> {
   const db = await createClient();
   const { data, error } = await db
     .from("employees")
-    .select("id, full_name")
+    .select("id, full_name, is_active, is_archived")
     .eq("is_archived", false)
     .order("full_name", { ascending: true });
   if (error) throw error;
 
-  return data ?? [];
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    full_name: row.full_name,
+    isActive: isActiveEmployee(row),
+  }));
 }
 
 type SummaryBodyProps = {
@@ -72,7 +79,7 @@ async function SummaryBody({
   const db = await createClient();
   const rows = await fetchAdminSessions(db, range);
   const views = rows.map((row) => buildSessionView(row, now));
-  const summaries = summarizeCleaners(views, cleaners);
+  const summaries = summarizeCleaners(views, selectListedCleaners(cleaners, views));
 
   return (
     <div className="animate-in space-y-6 fade-in-0 duration-slow lg:space-y-8">
@@ -80,6 +87,7 @@ async function SummaryBody({
       <CleanerSummaryList
         summaries={filterSummariesByName(summaries, q)}
         totalCount={summaries.length}
+        rosterCount={cleaners.length}
         range={range}
         q={q}
       />
@@ -119,7 +127,7 @@ async function CleanerContent({
   q,
   now,
 }: CleanerContentProps): Promise<React.ReactNode> {
-  const cleaners = await fetchActiveCleaners();
+  const cleaners = await fetchTimeSheetCleaners();
   const selected = cleaners.find((cleaner) => cleaner.id === cleanerId);
   if (!selected) {
     return (
@@ -177,7 +185,7 @@ export default async function AdminTimeSheetsPage({
     );
   }
 
-  const cleaners = await fetchActiveCleaners();
+  const cleaners = await fetchTimeSheetCleaners();
   return (
     <SummaryPage range={range} q={q} cleaners={cleaners} now={now} />
   );
