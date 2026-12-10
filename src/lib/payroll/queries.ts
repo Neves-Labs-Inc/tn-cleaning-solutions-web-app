@@ -15,6 +15,7 @@ import type {
   MyPayRunRow,
 } from "./my-pay.ts";
 import type { PayRateRow } from "./export-model.ts";
+import { isActiveEmployee } from "../employees/active.ts";
 import { getPayPeriod, PAYROLL_START } from "./period.ts";
 import { getBusinessDate } from "../schedule/business-time.ts";
 
@@ -164,7 +165,7 @@ async function fetchCleaners(db: Db): Promise<PayCleaner[]> {
   return rows.map((row) => ({
     id: row.id,
     fullName: row.full_name,
-    isActive: row.is_active && !row.is_archived,
+    isActive: isActiveEmployee(row),
     defaultPayoutMethod: row.default_payout_method,
     eTransferContact: row.e_transfer_contact,
   }));
