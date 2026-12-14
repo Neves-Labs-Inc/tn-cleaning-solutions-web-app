@@ -101,6 +101,7 @@ function MarkPaidButton({
       </Button>
       <MarkPaidRunsDialog
         runs={dialogRuns}
+        isSingleRun
         periodStart={periodActions.periodStart}
         periodEnd={periodActions.periodEnd}
         periodLabel={periodActions.periodLabel}

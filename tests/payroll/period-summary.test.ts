@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { summarizePeriods } from "../../src/lib/payroll/period-summary.ts";
 import {
   adjustment,
+  claimed,
   missingClock,
   NOW,
   OCT_19,
@@ -164,5 +165,42 @@ describe("summarizePeriods: banner lines", () => {
       summarizePeriods(data, NOW).bannerLines[0]?.text,
       "Pay period Oct 5–18 ready to review",
     );
+  });
+});
+
+describe("summarizePeriods: early-paid caption", () => {
+  const paid = (id: string, employeeId: string, paidOn: string) =>
+    run(id, employeeId, { status: "paid", paid_on: paidOn });
+
+  it("counts a run paid before the period's last day as paid early, not paid", () => {
+    const early = paid("r-ana", "ana", "2026-10-17");
+    const onTime = paid("r-carla", "carla", "2026-10-18");
+    const data = payrollData({
+      runs: [early, onTime],
+      sessions: [
+        claimed(session("s1", "ana"), early),
+        claimed(session("s2", "carla"), onTime),
+      ],
+    });
+
+    const [, , october] = summarizePeriods(data, NOV_3).rows;
+
+    assert.equal(october.caption, "2 Cleaners · 1 paid · 1 paid early");
+  });
+
+  it("omits the paid part when every paid run was early", () => {
+    const early = paid("r-ana", "ana", "2026-10-17");
+    const draft = run("r-carla", "carla");
+    const data = payrollData({
+      runs: [early, draft],
+      sessions: [
+        claimed(session("s1", "ana"), early),
+        session("s2", "carla"),
+      ],
+    });
+
+    const [, , october] = summarizePeriods(data, NOV_3).rows;
+
+    assert.equal(october.caption, "2 Cleaners · 1 draft · 1 paid early");
   });
 });

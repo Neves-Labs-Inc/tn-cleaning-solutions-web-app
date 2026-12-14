@@ -709,3 +709,50 @@ describe("buildPeriodView: payout parts", () => {
     assert.deepEqual(view.runs[0].payoutParts, []);
   });
 });
+
+describe("buildPeriodView: early payout fields", () => {
+  const paidRun = (overrides: Parameters<typeof run>[2]) =>
+    run("r-ana", "ana", { status: "paid", ...overrides });
+  const viewOf = (payRun: ReturnType<typeof run>) =>
+    only(
+      buildPeriodView(
+        payrollData({
+          runs: [payRun],
+          sessions: [claimed(session("s1", "ana"), payRun)],
+        }),
+        OCT_5,
+        NOW,
+      ).runs,
+    );
+
+  it("reads the Toronto date of a late-evening finalized_at", () => {
+    // 02:30 UTC on Oct 15 is 10:30 PM on Oct 14 in Toronto.
+    const view = viewOf(
+      paidRun({ finalized_at: "2026-10-15T02:30:00Z", paid_on: "2026-10-16" }),
+    );
+
+    assert.equal(view.finalizedOn, "2026-10-14");
+  });
+
+  it("has no finalized day for a draft", () => {
+    assert.equal(
+      viewOf(run("r-ana", "ana")).finalizedOn,
+      null,
+    );
+  });
+
+  it("is paid early when paid before the period's last day", () => {
+    const view = viewOf(paidRun({ paid_on: "2026-10-17" }));
+
+    assert.equal(view.isPaidEarly, true);
+  });
+
+  it("is not paid early on the last day, after it, or while unpaid", () => {
+    assert.equal(viewOf(paidRun({ paid_on: "2026-10-18" })).isPaidEarly, false);
+    assert.equal(viewOf(paidRun({ paid_on: "2026-10-20" })).isPaidEarly, false);
+    assert.equal(
+      viewOf(run("r-ana", "ana", { status: "finalized" })).isPaidEarly,
+      false,
+    );
+  });
+});

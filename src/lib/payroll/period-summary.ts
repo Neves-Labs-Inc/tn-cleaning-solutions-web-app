@@ -39,15 +39,23 @@ export function payrollPeriodHref(period: PayPeriod): string {
 
 function formatCaption(
   cleanerCount: number,
-  counts: { draft: number; finalized: number; paid: number },
+  counts: {
+    draft: number;
+    finalized: number;
+    paid: number;
+    paidEarly: number;
+  },
 ): string {
   if (cleanerCount === 0) return NO_CLEANERS_CAPTION;
 
+  // counts.paid includes the early ones, which get their own part.
+  const paidOnTime = counts.paid - counts.paidEarly;
   return [
     `${cleanerCount} Cleaner${cleanerCount === 1 ? "" : "s"}`,
     counts.draft > 0 ? `${counts.draft} draft` : null,
     counts.finalized > 0 ? `${counts.finalized} to pay` : null,
-    counts.paid > 0 ? `${counts.paid} paid` : null,
+    paidOnTime > 0 ? `${paidOnTime} paid` : null,
+    counts.paidEarly > 0 ? `${counts.paidEarly} paid early` : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -70,7 +78,10 @@ function toPeriodRow(
     blockedCount: view.counts.blocked,
     flagCount: view.runs.reduce((total, item) => total + item.flagCount, 0),
     stragglerCount: view.counts.stragglers,
-    caption: formatCaption(cleanerCount, view.counts),
+    caption: formatCaption(cleanerCount, {
+      ...view.counts,
+      paidEarly: view.runs.filter((item) => item.isPaidEarly).length,
+    }),
   };
 }
 

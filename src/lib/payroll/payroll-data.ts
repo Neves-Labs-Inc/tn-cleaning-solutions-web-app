@@ -21,6 +21,7 @@ export type PayRunRow = Pick<
   | "kind"
   | "status"
   | "paid_on"
+  | "finalized_at"
   | "payout_method"
 > & { payout_parts: PayoutPart[] | null };
 
