@@ -142,7 +142,7 @@ describe("getRunStateLine", () => {
 
     assert.deepEqual(getRunStateLine(draft, view.status), {
       tone: "muted",
-      text: "Can finalize from Mon Nov 2",
+      text: "Finalize now or from Mon Nov 2",
     });
   });
 

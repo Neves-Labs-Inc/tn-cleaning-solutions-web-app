@@ -151,7 +151,7 @@ function getDraftStateLine(
   } else if (opensOn !== null) {
     line = {
       tone: "muted",
-      text: `Can finalize from ${formatFinalizeOpens(opensOn)}`,
+      text: `Finalize now or from ${formatFinalizeOpens(opensOn)}`,
     };
   } else if (oddCount > 0) {
     line = {
