@@ -20,6 +20,7 @@ import {
   missingClock,
   noRate,
   NOW,
+  OCT_19,
   OCT_5,
   payrollData,
   run,
@@ -29,6 +30,13 @@ import type { PayrollData } from "../../src/lib/payroll/payroll-data.ts";
 
 function runsOf(overrides: Partial<PayrollData>): PeriodRun[] {
   return buildPeriodView(payrollData(overrides), OCT_5, NOW).runs;
+}
+
+// A session in the running period (NOW is Oct 21, inside Oct 19 – Nov 1).
+const RUNNING = { period_start: OCT_19.start, scheduled_date: "2026-10-20" };
+
+function runningRuns(overrides: Partial<PayrollData>): PeriodRun[] {
+  return buildPeriodView(payrollData(overrides), OCT_19, NOW).runs;
 }
 
 function only<T>(items: T[]): T {
@@ -65,10 +73,35 @@ describe("getRunActionKind", () => {
     assert.equal(getRunActionKind(ana, true, false), "draft_ready");
   });
 
-  it("offers nothing but a disabled Finalize while the period runs", () => {
-    const ana = only(runsOf({ sessions: [session("s1", "ana")] }));
+  it("offers Finalize early on an unblocked regular draft while the period runs", () => {
+    const ana = only(
+      runningRuns({ sessions: [session("s1", "ana", RUNNING)] }),
+    );
 
-    assert.equal(getRunActionKind(ana, false, false), "running");
+    assert.equal(getRunActionKind(ana, false, false), "draft_early");
+  });
+
+  it("blocks a running draft with a Missing clock or no Pay rate", () => {
+    const [carla, maria] = runningRuns({
+      sessions: [
+        missingClock("s1", "carla", RUNNING),
+        noRate("s2", "maria", RUNNING),
+      ],
+    });
+
+    assert.equal(getRunActionKind(carla, false, false), "draft_blocked");
+    assert.equal(getRunActionKind(maria, false, false), "draft_blocked");
+  });
+
+  it("offers nothing on a running draft that isn't her regular run", () => {
+    const ana = only(
+      runningRuns({ sessions: [session("s1", "ana", RUNNING)] }),
+    );
+
+    assert.equal(
+      getRunActionKind({ ...ana, kind: "off_cycle" }, false, false),
+      "running",
+    );
   });
 
   it("offers Remove from period on an empty added draft", () => {
@@ -116,32 +149,41 @@ describe("getAdjustmentAccess", () => {
   it("sends new Adjustments to the unpaid off-cycle run, not the finalized regular one", () => {
     const runs = withOffCycle("draft");
 
-    assert.deepEqual(
-      getAdjustmentAccess(findRun(runs, "regular"), true, true),
-      { canAdd: false, canDelete: true },
-    );
-    assert.deepEqual(
-      getAdjustmentAccess(findRun(runs, "off_cycle"), true, true),
-      { canAdd: true, canDelete: true },
-    );
-  });
-
-  it("lets the regular run take Adjustments again once the off-cycle run is paid", () => {
-    const regular = findRun(withOffCycle("paid"), "regular");
-
-    assert.deepEqual(getAdjustmentAccess(regular, true, false), {
+    assert.deepEqual(getAdjustmentAccess(findRun(runs, "regular"), true), {
+      canAdd: false,
+      canDelete: true,
+    });
+    assert.deepEqual(getAdjustmentAccess(findRun(runs, "off_cycle"), true), {
       canAdd: true,
       canDelete: true,
     });
   });
 
-  it("allows no Adjustment changes while the period runs", () => {
-    const ana = only(runsOf({ sessions: [session("s1", "ana")] }));
+  it("lets the regular run take Adjustments again once the off-cycle run is paid", () => {
+    const regular = findRun(withOffCycle("paid"), "regular");
 
-    assert.deepEqual(getAdjustmentAccess(ana, false, false), {
-      canAdd: false,
-      canDelete: false,
+    assert.deepEqual(getAdjustmentAccess(regular, false), {
+      canAdd: true,
+      canDelete: true,
     });
+  });
+
+  it("allows Adjustment changes on a running draft and an early-finalized run", () => {
+    const early = run("r-bea", "bea", {
+      status: "finalized",
+      period_start: OCT_19.start,
+    });
+    const [ana, bea] = runningRuns({
+      sessions: [
+        session("s1", "ana", RUNNING),
+        claimed(session("s2", "bea", RUNNING), early),
+      ],
+      runs: [early],
+    });
+
+    const open = { canAdd: true, canDelete: true };
+    assert.deepEqual(getAdjustmentAccess(ana, false), open);
+    assert.deepEqual(getAdjustmentAccess(bea, false), open);
   });
 
   it("allows no Adjustment changes on a paid run", () => {
@@ -149,7 +191,7 @@ describe("getAdjustmentAccess", () => {
       runsOf({ runs: [run("r-ana", "ana", { status: "paid" })] }),
     );
 
-    assert.deepEqual(getAdjustmentAccess(ana, true, false), {
+    assert.deepEqual(getAdjustmentAccess(ana, false), {
       canAdd: false,
       canDelete: false,
     });

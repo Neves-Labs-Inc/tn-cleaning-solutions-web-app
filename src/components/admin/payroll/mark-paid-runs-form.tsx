@@ -48,6 +48,7 @@ import {
   getBlockerLink,
   markPaidSubmitLabel,
   markPaidSuccessText,
+  getMinPaidOn,
   methodError,
   paidOnError,
   paidOnFieldError,
@@ -69,6 +70,8 @@ type MarkPaidRunsFormProps = {
   blocked: PeriodRun[];
   periodStart: string;
   periodEnd: string;
+  // The run's own Mark paid; a bulk selection of one run keeps the period end.
+  isSingleRun: boolean;
   onCancel: () => void;
   // Some or all runs were paid: the sheet closes and the page refreshes.
   onSuccess: (paidRuns: PeriodRun[]) => void;
@@ -248,6 +251,7 @@ export default function MarkPaidRunsForm({
   blocked,
   periodStart,
   periodEnd,
+  isSingleRun,
   onCancel,
   onSuccess,
   onRefusal,
@@ -280,6 +284,8 @@ export default function MarkPaidRunsForm({
   const shouldFocusSingleRef = useRef(false);
 
   const [onlyRun] = ready;
+  const finalizedOn = isSingleRun ? onlyRun.finalizedOn : null;
+  const minPaidOn = getMinPaidOn(finalizedOn, periodEnd);
   const canSplit =
     ready.length === 1 && blocked.length === 0 && onlyRun.totalCents > 0;
   const isSplit = splitParts !== null;
@@ -292,7 +298,7 @@ export default function MarkPaidRunsForm({
     paidOnHint: `${idPrefix}-paid-on-hint`,
   };
   const dateError =
-    serverPaidOnError ?? paidOnError(paidOn, periodEnd, businessDate);
+    serverPaidOnError ?? paidOnError(paidOn, periodEnd, businessDate, finalizedOn);
   const hasBlankMethod = ready.some(
     (run) => (methods[run.key] ?? "").trim() === "",
   );
@@ -399,7 +405,11 @@ export default function MarkPaidRunsForm({
     }
 
     onRefusal();
-    const paidOnMessage = paidOnFieldError(result.error, periodEnd);
+    const paidOnMessage = paidOnFieldError(
+      result.error,
+      periodEnd,
+      finalizedOn,
+    );
     const splitMessage = splitRefusalMessage(result.error);
     if (result.status >= SERVER_ERROR_STATUS) {
       showFormError(CONNECTION_ERROR_MESSAGE);
@@ -439,7 +449,12 @@ export default function MarkPaidRunsForm({
       return;
     }
 
-    const feedback = readMarkPaidRows(result.value, ready, periodEnd);
+    const feedback = readMarkPaidRows(
+      result.value,
+      ready,
+      periodEnd,
+      finalizedOn,
+    );
     const paidCount = feedback.paidRuns.length;
     if (paidCount === 0) {
       showRefusal(feedback);
@@ -514,7 +529,7 @@ export default function MarkPaidRunsForm({
           id={ids.paidOn}
           name="paid_on"
           type="date"
-          min={periodEnd}
+          min={minPaidOn}
           max={businessDate}
           value={paidOn}
           onChange={(event) => {
@@ -530,7 +545,7 @@ export default function MarkPaidRunsForm({
         />
         {dateError === null ? (
           <FieldDescription id={ids.paidOnHint}>
-            From {formatShortDate(periodEnd)} to today.
+            From {formatShortDate(minPaidOn)} to today.
           </FieldDescription>
         ) : (
           <FieldError id={ids.paidOnError} className={ERROR_MOTION_CLASS}>

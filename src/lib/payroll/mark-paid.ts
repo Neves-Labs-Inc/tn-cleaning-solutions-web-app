@@ -28,29 +28,58 @@ function paidOnBeforePeriodEndMessage(periodEnd: string): string {
   return `Paid date can't be before the period ends (${formatShortDate(periodEnd)}).`;
 }
 
-// Dates are yyyy-MM-dd, so string order is calendar order.
+function paidOnBeforeFinalizedMessage(finalizedOn: string): string {
+  return `Paid date can't be before the run was finalized (${formatShortDate(finalizedOn)}).`;
+}
+
+// The earliest paid date for a run: the day it was finalized when that is before the period
+// ended (Finalize early), else the period's last day. Mirrors private.check_paid_on.
+export function getMinPaidOn(
+  finalizedOn: string | null,
+  periodEnd: string,
+): string {
+  return finalizedOn !== null && finalizedOn < periodEnd
+    ? finalizedOn
+    : periodEnd;
+}
+
+// finalizedOn is the run's own finalized day; leave it null for a bulk submit, whose minimum is
+// the period end. Dates are yyyy-MM-dd, so string order is calendar order.
 export function paidOnError(
   paidOn: string,
   periodEnd: string,
   businessDate: string,
+  finalizedOn: string | null = null,
 ): string | null {
+  const minPaidOn = getMinPaidOn(finalizedOn, periodEnd);
+
   let error: string | null = null;
   if (!isCalendarDate(paidOn)) {
     error = PAID_ON_REQUIRED_MESSAGE;
   } else if (paidOn > businessDate) {
     error = PAID_ON_FUTURE_MESSAGE;
-  } else if (paidOn < periodEnd) {
-    error = paidOnBeforePeriodEndMessage(periodEnd);
+  } else if (paidOn < minPaidOn) {
+    error =
+      minPaidOn === periodEnd
+        ? paidOnBeforePeriodEndMessage(periodEnd)
+        : paidOnBeforeFinalizedMessage(minPaidOn);
   }
   return error;
 }
 
 // The SQL's paid-date refusals, in the dialog's words; null for any other code.
-function toPaidOnMessage(code: string, periodEnd: string): string | null {
-  const messages: Record<string, string> = {
+function toPaidOnMessage(
+  code: string,
+  periodEnd: string,
+  finalizedOn: string | null,
+): string | null {
+  const messages: Record<string, string | null> = {
     paid_on_required: PAID_ON_REQUIRED_MESSAGE,
     paid_on_future: PAID_ON_FUTURE_MESSAGE,
     paid_on_before_period_end: paidOnBeforePeriodEndMessage(periodEnd),
+    // A bulk submit has no finalized day to name; its minimum is never below the period end.
+    paid_on_before_finalized:
+      finalizedOn === null ? null : paidOnBeforeFinalizedMessage(finalizedOn),
   };
   return messages[code] ?? null;
 }
@@ -59,6 +88,7 @@ const PAID_ON_CODES = [
   "paid_on_required",
   "paid_on_future",
   "paid_on_before_period_end",
+  "paid_on_before_finalized",
 ] as const;
 
 // Edit payout gets a refusal as its message only (PayrollWriter's Result); a paid-date one goes
@@ -66,11 +96,14 @@ const PAID_ON_CODES = [
 export function paidOnFieldError(
   serverMessage: string,
   periodEnd: string,
+  finalizedOn: string | null = null,
 ): string | null {
   const code = PAID_ON_CODES.find(
     (item) => getPayrollErrorMessage(item) === serverMessage,
   );
-  return code === undefined ? null : toPaidOnMessage(code, periodEnd);
+  return code === undefined
+    ? null
+    : toPaidOnMessage(code, periodEnd, finalizedOn);
 }
 
 // Shown at once under a blank method, so it's clear why Confirm is disabled.
@@ -167,6 +200,7 @@ export function readMarkPaidRows(
   rows: MarkPaidRow[],
   runs: PeriodRun[],
   periodEnd: string,
+  finalizedOn: string | null = null,
 ): MarkPaidFeedback {
   const runsById = new Map(runs.map((run) => [run.runId, run]));
   const firstNameOf = (row: MarkPaidRow): string => {
@@ -175,7 +209,7 @@ export function readMarkPaidRows(
   };
   const refused = rows.filter((row) => row.code !== OK_CODE);
   const paidOnMessages = refused.flatMap((row) => {
-    const message = toPaidOnMessage(row.code, periodEnd);
+    const message = toPaidOnMessage(row.code, periodEnd, finalizedOn);
     return message === null ? [] : [message];
   });
   const methodRefusals = refused.filter(

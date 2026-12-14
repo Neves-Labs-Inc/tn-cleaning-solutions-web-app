@@ -81,7 +81,8 @@ export default async function PayPeriodPage({
             <Info aria-hidden="true" />
             <AlertDescription>
               This period is still running. Drafts update live as Cleaners
-              clock; they can be finalized from {formatFinalizeOpens(opensOn)}.
+              clock; they can be finalized early, or from{" "}
+              {formatFinalizeOpens(opensOn)}.
             </AlertDescription>
           </Alert>
         )}

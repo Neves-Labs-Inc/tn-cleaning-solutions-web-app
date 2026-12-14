@@ -2,6 +2,7 @@
 // the status-to-tone mapping next to the component (DESIGN.md §3.2, §10).
 import {
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   CircleDashed,
   CircleSlash,
@@ -225,6 +226,12 @@ export const PAY_RUN_STATUS_BADGES: Record<RunStatus, StatusBadgeSpec> = {
 };
 
 export const OFF_CYCLE_BADGE: StatusBadgeSpec = { tone: "progress", label: "Off-cycle" };
+// Qualifies a Paid run, so neutral: info is taken by the to-pay statuses.
+export const PAID_EARLY_BADGE: StatusBadgeSpec = {
+  tone: "neutral",
+  label: "Paid early",
+  icon: CalendarClock,
+};
 export const BLOCKED_BADGE: StatusBadgeSpec = { tone: "danger", label: "Blocked", icon: Lock };
 export const FLAG_COUNT_BADGE: StatusBadgeSpec = { tone: "warning", label: "Flags", icon: AlertTriangle };
 export const UNPAID_AFTER_FINALIZE_BADGE: StatusBadgeSpec = {

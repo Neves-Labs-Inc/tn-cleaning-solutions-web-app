@@ -42,6 +42,7 @@ import {
 } from "@/lib/actions/payroll";
 import {
   canConfirmSplit,
+  getMinPaidOn,
   methodError,
   paidOnError,
   paidOnFieldError,
@@ -105,6 +106,7 @@ function EditPayoutForm({
   const [shouldFocusSplit, setShouldFocusSplit] = useState(false);
   const shouldFocusSingleRef = useRef(false);
 
+  const minPaidOn = getMinPaidOn(run.finalizedOn, periodEnd);
   const canSplit = run.totalCents > 0;
   const isSplit = splitParts !== null;
   const hasUnpayableSplit =
@@ -120,7 +122,7 @@ function EditPayoutForm({
   };
   const methodHint = methodError(method, getFirstName(run.cleaner.name));
   const dateError =
-    serverPaidOnError ?? paidOnError(paidOn, periodEnd, businessDate);
+    serverPaidOnError ?? paidOnError(paidOn, periodEnd, businessDate, run.finalizedOn);
   const methodDescribedBy = [
     methodHint === null ? null : ids.methodHint,
     run.eTransferContact === null ? null : ids.contact,
@@ -187,7 +189,7 @@ function EditPayoutForm({
     }
 
     const fieldError =
-      result.error === null ? null : paidOnFieldError(result.error, periodEnd);
+      result.error === null ? null : paidOnFieldError(result.error, periodEnd, run.finalizedOn);
     const splitMessage =
       result.error === null ? null : splitRefusalMessage(result.error);
     if (result.error === null) {
@@ -283,7 +285,7 @@ function EditPayoutForm({
           id={ids.paidOn}
           name="paid_on"
           type="date"
-          min={periodEnd}
+          min={minPaidOn}
           max={businessDate}
           value={paidOn}
           onChange={(event) => {
@@ -299,7 +301,7 @@ function EditPayoutForm({
         />
         {dateError === null ? (
           <FieldDescription id={ids.paidOnHint}>
-            From {formatShortDate(periodEnd)} to today.
+            From {formatShortDate(minPaidOn)} to today.
           </FieldDescription>
         ) : (
           <FieldError id={ids.paidOnError} className={ERROR_MOTION_CLASS}>

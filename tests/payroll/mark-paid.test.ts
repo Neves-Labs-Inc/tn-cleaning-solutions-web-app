@@ -6,6 +6,7 @@ import {
   getBlockerLink,
   markPaidSubmitLabel,
   markPaidSuccessText,
+  getMinPaidOn,
   methodError,
   paidOnError,
   paidOnFieldError,
@@ -65,6 +66,72 @@ describe("paidOnError", () => {
       paidOnError("2026-02-30", PERIOD_END, TODAY),
       "Enter the paid date.",
     );
+  });
+});
+
+describe("getMinPaidOn", () => {
+  it("is the finalized day when the run was finalized before the period ended", () => {
+    assert.equal(getMinPaidOn("2026-10-14", PERIOD_END), "2026-10-14");
+  });
+
+  it("is the period's last day when finalized on or after it, or never", () => {
+    assert.equal(getMinPaidOn("2026-10-18", PERIOD_END), PERIOD_END);
+    assert.equal(getMinPaidOn("2026-10-20", PERIOD_END), PERIOD_END);
+    assert.equal(getMinPaidOn(null, PERIOD_END), PERIOD_END);
+  });
+});
+
+describe("paid date for a run finalized early", () => {
+  const FINALIZED_ON = "2026-10-14";
+  const MESSAGE =
+    "Paid date can't be before the run was finalized (Oct 14).";
+
+  it("accepts its finalized day and any day to today", () => {
+    assert.equal(paidOnError(FINALIZED_ON, PERIOD_END, TODAY, FINALIZED_ON), null);
+    assert.equal(paidOnError("2026-10-16", PERIOD_END, TODAY, FINALIZED_ON), null);
+  });
+
+  it("refuses a day before it, naming the finalized day", () => {
+    assert.equal(paidOnError("2026-10-13", PERIOD_END, TODAY, FINALIZED_ON), MESSAGE);
+  });
+
+  it("checks a bulk submit of that one run against the period end (no finalized day passed)", () => {
+    assert.equal(
+      paidOnError("2026-10-16", PERIOD_END, TODAY, null),
+      "Paid date can't be before the period ends (Oct 18).",
+    );
+    assert.equal(getMinPaidOn(null, PERIOD_END), PERIOD_END);
+  });
+
+  it("keeps the period-end message for a run finalized after the period ended", () => {
+    assert.equal(
+      paidOnError("2026-10-17", PERIOD_END, TODAY, "2026-10-20"),
+      "Paid date can't be before the period ends (Oct 18).",
+    );
+  });
+
+  it("rewords the server's refusal under Paid on", () => {
+    assert.equal(
+      paidOnFieldError(
+        "The paid date can't be before the day this Pay run was finalized",
+        PERIOD_END,
+        FINALIZED_ON,
+      ),
+      MESSAGE,
+    );
+  });
+
+  it("puts a refused bulk paid date under Paid on", () => {
+    const runs = periodRuns();
+    const ana = byName(runs, "Ana Costa");
+    const feedback = readMarkPaidRows(
+      [row("r-ana", "paid_on_before_finalized")],
+      [ana],
+      PERIOD_END,
+      FINALIZED_ON,
+    );
+
+    assert.equal(feedback.paidOnError, MESSAGE);
   });
 });
 

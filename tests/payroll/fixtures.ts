@@ -129,6 +129,7 @@ export function run(
     kind: "regular",
     status: "draft",
     paid_on: null,
+    finalized_at: null,
     payout_method: null,
     payout_parts: null,
     ...overrides,

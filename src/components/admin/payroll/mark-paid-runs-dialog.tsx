@@ -19,6 +19,8 @@ type MarkPaidRunsDialogProps = {
   periodStart: string;
   periodEnd: string;
   periodLabel: string;
+  // True only from a run's own Mark paid: its minimum paid date applies. Bulk: the period end.
+  isSingleRun?: boolean;
   onClose: () => void;
   // After some or all runs were paid, before onClose.
   onSuccess?: (paidRuns: PeriodRun[]) => void;
@@ -32,6 +34,7 @@ export default function MarkPaidRunsDialog({
   periodStart,
   periodEnd,
   periodLabel,
+  isSingleRun = false,
   onClose,
   onSuccess,
   returnFocusRef,
@@ -98,6 +101,7 @@ export default function MarkPaidRunsDialog({
           blocked={blocked}
           periodStart={periodStart}
           periodEnd={periodEnd}
+          isSingleRun={isSingleRun}
           onCancel={handleClose}
           onSuccess={handleSuccess}
           onRefusal={() => {

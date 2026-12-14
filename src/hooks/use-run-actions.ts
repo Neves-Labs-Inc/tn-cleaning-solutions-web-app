@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
+  finalizePayRunEarly,
   finalizePayRuns,
   removeCleanerFromPayPeriod,
   undoFinalizePayRun,
@@ -13,7 +14,7 @@ import { formatCents } from "@/lib/pricing/money";
 import { requestAction } from "@/lib/payroll/request-action";
 import type { Result } from "@/lib/result";
 
-export type RunAction = "finalize" | "undo" | "remove";
+export type RunAction = "finalize" | "finalize_early" | "undo" | "remove";
 
 export type RunActions = {
   pendingAction: RunAction | null;
@@ -22,7 +23,8 @@ export type RunActions = {
   // The button that takes focus once Finalize or Undo lands (Undo after Finalize, and back).
   primaryRef: React.RefObject<HTMLButtonElement | null>;
   finalize: () => void;
-  // Awaited by the confirm dialog, which stays pending until it resolves.
+  // Awaited by the confirm dialogs, which stay pending until these resolve.
+  finalizeEarly: () => Promise<void>;
   undo: () => Promise<void>;
   remove: () => void;
 };
@@ -62,7 +64,8 @@ export function useRunActions({
   // The last action started: pending while its transition (the action and the refresh) runs, so
   // the button never flashes idle before the refreshed run replaces it.
   const [lastAction, setLastAction] = useState<RunAction | null>(null);
-  const [isUndoing, setIsUndoing] = useState(false);
+  // The action a confirm dialog is awaiting (Undo finalize, Finalize early).
+  const [awaitedAction, setAwaitedAction] = useState<RunAction | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -117,12 +120,31 @@ export function useRunActions({
     });
   }
 
+  async function finalizeEarly(): Promise<void> {
+    setRefusal(null);
+    setLastAction("finalize_early");
+    setAwaitedAction("finalize_early");
+    const result = await requestAction("finalize early", () =>
+      finalizePayRunEarly(run.cleaner.id, periodStart),
+    );
+    // A null result already showed its failure (requestAction).
+    if (result?.error === null) {
+      shouldFocusPrimaryRef.current = true;
+      toast.success(
+        `Finalized ${firstName}'s run early · ${formatCents(run.totalCents)}`,
+      );
+    } else if (result !== null) {
+      showFailure(result);
+    }
+    setAwaitedAction(null);
+  }
+
   async function undo(): Promise<void> {
     if (run.runId === null) return;
 
     setRefusal(null);
     setLastAction("undo");
-    setIsUndoing(true);
+    setAwaitedAction("undo");
     const runId = run.runId;
     const result = await requestAction("undo finalize", () =>
       undoFinalizePayRun(runId, periodStart),
@@ -134,7 +156,7 @@ export function useRunActions({
     } else if (result !== null) {
       showFailure(result);
     }
-    setIsUndoing(false);
+    setAwaitedAction(null);
   }
 
   function remove(): void {
@@ -156,11 +178,19 @@ export function useRunActions({
   }
 
   let pendingAction: RunAction | null = null;
-  if (isUndoing) {
-    pendingAction = "undo";
+  if (awaitedAction !== null) {
+    pendingAction = awaitedAction;
   } else if (isPending) {
     pendingAction = lastAction;
   }
 
-  return { pendingAction, refusal, primaryRef, finalize, undo, remove };
+  return {
+    pendingAction,
+    refusal,
+    primaryRef,
+    finalize,
+    finalizeEarly,
+    undo,
+    remove,
+  };
 }

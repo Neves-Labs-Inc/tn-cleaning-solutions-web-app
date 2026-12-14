@@ -57,7 +57,6 @@ export default function PayRunLedger({
       ? { canAdd: false, canDelete: false }
       : getAdjustmentAccess(
           run,
-          periodActions.isEnded,
           periodActions.unpaidOffCycleCleanerIds.has(run.cleaner.id),
         );
   const hasNoLines = entries.length === 0;

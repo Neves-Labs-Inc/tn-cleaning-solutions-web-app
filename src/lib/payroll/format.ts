@@ -146,18 +146,13 @@ function getDraftStateLine(
 
   // A blocker leads even while the period runs, so the line never contradicts the Blocked pill.
   let line: RunStateLine = { tone: "muted", text: "Ready to finalize" };
-  if (opensOn !== null && run.blockedReason !== null) {
-    line = {
-      tone: "destructive",
-      text: `${run.blockedReason} from ${formatFinalizeOpens(opensOn)}`,
-    };
+  if (run.blockedReason !== null) {
+    line = { tone: "destructive", text: run.blockedReason };
   } else if (opensOn !== null) {
     line = {
       tone: "muted",
-      text: `Can finalize from ${formatFinalizeOpens(opensOn)}`,
+      text: `Finalize now or from ${formatFinalizeOpens(opensOn)}`,
     };
-  } else if (run.blockedReason !== null) {
-    line = { tone: "destructive", text: run.blockedReason };
   } else if (oddCount > 0) {
     line = {
       tone: "warning",

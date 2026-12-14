@@ -122,6 +122,21 @@ export async function finalizePayRuns(
   return result;
 }
 
+// One Cleaner's regular run, finalized before the period ends.
+export async function finalizePayRunEarly(
+  employeeId: string,
+  periodStart: string,
+): Promise<PayrollActionResult<{ runId: string }>> {
+  const target = parseRunTarget({ employeeId, periodStart });
+  if (target === null) return refuseInput();
+
+  const writer = await getAdminWriter();
+  if (writer === null) return refuseNonAdmin();
+  const result = await writer.finalizeEarly(target);
+  revalidatePayroll(target.periodStart);
+  return result;
+}
+
 // periodStart is only the page to refresh; the SQL finds the run's period itself.
 export async function undoFinalizePayRun(
   runId: string,

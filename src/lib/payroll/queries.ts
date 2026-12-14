@@ -42,7 +42,7 @@ const SESSION_COLUMNS = `
   amount_cents, has_no_rate, pay_run_id, pay_run_kind, pay_run_status
 `;
 const RUN_COLUMNS =
-  "id, employee_id, period_start, kind, status, paid_on, payout_method, payout_parts";
+  "id, employee_id, period_start, kind, status, paid_on, finalized_at, payout_method, payout_parts";
 const RUN_LINE_COLUMNS = `
   id, pay_run_id, appointment_employee_id, scheduled_date, client_name, job_name, minutes,
   rate_cents, amount_cents,

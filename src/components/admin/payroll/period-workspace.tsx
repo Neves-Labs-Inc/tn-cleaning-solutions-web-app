@@ -37,7 +37,7 @@ export default function PeriodWorkspace({
   return (
     <PeriodActionsContext.Provider value={actions}>
       <div className={cn("space-y-6", isBarOpen && "pb-48 xl:pb-28")}>
-        {isEnded && view.stragglers.length > 0 ? (
+        {view.stragglers.length > 0 ? (
           <StragglersSection stragglers={view.stragglers} />
         ) : null}
 

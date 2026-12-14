@@ -77,7 +77,7 @@ export default function StragglersSection({
                 <SpecBadge spec={TIME_SHEET_FLAG_SPECS[straggler.problem]} />
               )}
             </div>
-            <div className="shrink-0">
+            <div className="max-w-full sm:shrink-0">
               <StragglerAction straggler={straggler} />
             </div>
           </li>

@@ -8,6 +8,7 @@ import type {
   PayRunRow,
   PaySessionRow,
 } from "./payroll-data.ts";
+import { getBusinessDate } from "../schedule/business-time.ts";
 import {
   finalizeOpensOn,
   formatPeriodLabel,
@@ -100,6 +101,10 @@ export type PeriodRun = {
   // until the run is paid.
   payoutParts: PayoutPart[];
   paidOn: string | null;
+  // The Toronto date the run was finalized; null while it's a draft.
+  finalizedOn: string | null;
+  // Paid before the Pay period's last day (Finalize early).
+  isPaidEarly: boolean;
   defaultPayoutMethod: string | null;
   eTransferContact: string | null;
 };
@@ -178,12 +183,15 @@ export const UNPAID_OFF_CYCLE_NOTE = "Pay or undo the off-cycle run first";
 const NO_CLIENT_LABEL = "No client";
 
 type PeriodContext = {
+  periodEnd: string;
   edited: Set<string>;
   // Every session and frozen claim by session id, to label Adjustments.
   sessionsById: Map<string, PaySessionRow>;
   frozenById: Map<string, PayRunLineRow>;
   runLines: PayRunLineRow[];
   adjustments: PayAdjustmentRow[];
+  // Set while the period runs: stragglers can't start an off-cycle run until it ends.
+  runningStragglerNote: string | null;
 };
 
 type RunParts = {
@@ -419,6 +427,8 @@ type RunInput = {
 function buildRun(input: RunInput, context: PeriodContext): PeriodRun {
   const { parts, stored, status } = input;
   const runId = stored?.id ?? null;
+  const paidOn = stored?.paid_on ?? null;
+  const finalizedAt = stored?.finalized_at ?? null;
   const adjustments = buildAdjustments(runId, context);
   const shiftPayCents = sum(parts.lines.map((line) => line.amountCents));
   const adjustmentsCents = sum(adjustments.map((item) => item.amountCents));
@@ -462,7 +472,9 @@ function buildRun(input: RunInput, context: PeriodContext): PeriodRun {
     blockedReason,
     payoutMethod: stored?.payout_method ?? null,
     payoutParts: stored?.payout_parts ?? [],
-    paidOn: stored?.paid_on ?? null,
+    paidOn,
+    finalizedOn: finalizedAt === null ? null : getBusinessDate(new Date(finalizedAt)),
+    isPaidEarly: paidOn !== null && paidOn < context.periodEnd,
     defaultPayoutMethod: input.cleaner?.defaultPayoutMethod ?? null,
     eTransferContact: input.cleaner?.eTransferContact ?? null,
   };
@@ -470,7 +482,12 @@ function buildRun(input: RunInput, context: PeriodContext): PeriodRun {
 
 function getStragglerAction(
   offCycleRuns: PayRunRow[],
+  runningNote: string | null,
 ): Pick<Straggler, "hasOffCycleDraft" | "actionLabel" | "note"> {
+  if (runningNote !== null) {
+    return { hasOffCycleDraft: false, actionLabel: null, note: runningNote };
+  }
+
   const unpaid = offCycleRuns.find((item) => item.status !== "paid") ?? null;
 
   let action: Pick<Straggler, "hasOffCycleDraft" | "actionLabel" | "note"> = {
@@ -499,8 +516,9 @@ function buildStragglers(
   unclaimed: PaySessionRow[],
   cleaner: RunCleaner,
   offCycleRuns: PayRunRow[],
+  runningNote: string | null,
 ): Straggler[] {
-  const action = getStragglerAction(offCycleRuns);
+  const action = getStragglerAction(offCycleRuns, runningNote);
   return unclaimed
     .filter((row) => isUnclaimedClosed(row) || getProblemKind(row) !== null)
     .sort(byDateThenStart)
@@ -601,6 +619,7 @@ function buildCleanerRuns(
         unclaimed,
         toRunCleaner(employeeId, cleaner),
         storedRuns.filter((item) => item.kind === "off_cycle"),
+        context.runningStragglerNote,
       );
 
   return { runs: [...claimedRuns, ...draftRuns], stragglers };
@@ -657,6 +676,7 @@ export function buildPeriodView(
     (item) => item.period_start === period.start,
   );
   const context: PeriodContext = {
+    periodEnd: period.end,
     edited: new Set(data.editedSessionIds),
     sessionsById: new Map(
       data.sessions.map((row) => [row.appointment_employee_id, row]),
@@ -668,6 +688,9 @@ export function buildPeriodView(
     ),
     runLines: data.runLines,
     adjustments: data.adjustments,
+    runningStragglerNote: isPeriodEnded(period, now)
+      ? null
+      : `Pay with an off-cycle run after ${formatShortDate(period.end)}`,
   };
   const cleanersById = new Map(data.cleaners.map((item) => [item.id, item]));
   const employeeIds = [
