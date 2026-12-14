@@ -9,6 +9,7 @@ import type { BlockerCounts, PeriodRun } from "./period-view.ts";
 
 export type RunActionKind =
   | "running"
+  | "draft_early"
   | "draft_ready"
   | "draft_blocked"
   | "draft_empty_added"
@@ -37,6 +38,12 @@ export function getRunBlockers(run: PeriodRun): BlockerCounts {
   };
 }
 
+// Mirrors finalize_pay_run_early: her regular draft, stored or with a closed shift to pay.
+// Blockers are ruled out before this is asked.
+function canFinalizeEarly(run: PeriodRun): boolean {
+  return run.kind === "regular" && (run.runId !== null || run.lines.length > 0);
+}
+
 // A stored regular draft with nothing on it: an Add Cleaner that can still be undone.
 function isEmptyAddedDraft(run: PeriodRun): boolean {
   return (
@@ -57,10 +64,10 @@ export function getRunActionKind(
   hasOffCycleRun: boolean,
 ): RunActionKind {
   let kind: RunActionKind = "paid";
-  if (run.status === "draft" && !isEnded) {
-    kind = "running";
-  } else if (run.status === "draft" && run.blockedReason !== null) {
+  if (run.status === "draft" && run.blockedReason !== null) {
     kind = "draft_blocked";
+  } else if (run.status === "draft" && !isEnded) {
+    kind = canFinalizeEarly(run) ? "draft_early" : "running";
   } else if (run.status === "draft" && isEmptyAddedDraft(run)) {
     kind = "draft_empty_added";
   } else if (run.status === "draft") {
@@ -81,13 +88,12 @@ export type AdjustmentAccess = { canAdd: boolean; canDelete: boolean };
 
 // add_pay_adjustment lands on the Cleaner's current run: her unpaid off-cycle run when she has
 // one, else her regular run. So a regular run takes new Adjustments only while she has no unpaid
-// off-cycle run. Delete targets the Adjustment itself, so any unpaid run in an ended period can.
+// off-cycle run. Delete targets the Adjustment itself, so any unpaid run can, in a running period too.
 export function getAdjustmentAccess(
   run: PeriodRun,
-  isEnded: boolean,
   hasUnpaidOffCycleRun: boolean,
 ): AdjustmentAccess {
-  const canDelete = isEnded && run.status !== "paid";
+  const canDelete = run.status !== "paid";
   const canAdd = canDelete && !(run.kind === "regular" && hasUnpaidOffCycleRun);
   return { canAdd, canDelete };
 }

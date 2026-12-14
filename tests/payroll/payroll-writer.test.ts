@@ -33,6 +33,26 @@ describe("PayrollWriter", () => {
     });
   });
 
+  it("returns the finalized run id after a Finalize early", async () => {
+    const writer = writerReturning({ data: "run-2", error: null });
+
+    assert.deepEqual(await writer.finalizeEarly(TARGET), {
+      value: { runId: "run-2" },
+      error: null,
+      status: 201,
+    });
+  });
+
+  it("maps a refused Finalize early to its message and a conflict status", async () => {
+    const writer = writerReturning(refusal("period_not_running"));
+
+    assert.deepEqual(await writer.finalizeEarly(TARGET), {
+      value: null,
+      error: "Finalize early is only for the running Pay period.",
+      status: 409,
+    });
+  });
+
   it("maps draft_exists to its message and a conflict status", async () => {
     const writer = writerReturning(refusal("draft_exists"));
 
@@ -265,7 +285,11 @@ describe("PayrollWriter", () => {
     const REFUSALS = [
       ["split_too_few_parts", "Add at least two parts", 422],
       ["split_part_not_positive", "Each part needs an amount above $0", 422],
-      ["split_duplicate_method", "Each part needs a different Payout method", 422],
+      [
+        "split_duplicate_method",
+        "Each part needs a different Payout method",
+        422,
+      ],
       ["split_sum_mismatch", "The parts must add up to the run's total", 422],
       ["split_not_allowed", "A Pay run of $0 or less can't be split", 409],
     ] as const;

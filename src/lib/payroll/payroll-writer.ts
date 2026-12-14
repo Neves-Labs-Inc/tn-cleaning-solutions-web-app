@@ -122,6 +122,16 @@ export class PayrollWriter {
     return { value: { runId: data }, error: null, status: STATUS_CREATED };
   }
 
+  // Finalizes the Cleaner's regular run before the period ends; the closed shifts so far are paid.
+  async finalizeEarly(target: RunTarget): Promise<Result<{ runId: string }>> {
+    const { data, error } = await this.#db.rpc("finalize_pay_run_early", {
+      p_employee_id: target.employeeId,
+      p_period_start: target.periodStart,
+    });
+    if (error) return this.#fail("finalize early", target, error);
+    return { value: { runId: data }, error: null, status: STATUS_CREATED };
+  }
+
   async removeCleaner(target: RunTarget): Promise<Result<null>> {
     const { error } = await this.#db.rpc("remove_cleaner_from_pay_period", {
       p_employee_id: target.employeeId,

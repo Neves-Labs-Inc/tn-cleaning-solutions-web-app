@@ -190,6 +190,8 @@ type PeriodContext = {
   frozenById: Map<string, PayRunLineRow>;
   runLines: PayRunLineRow[];
   adjustments: PayAdjustmentRow[];
+  // Set while the period runs: stragglers can't start an off-cycle run until it ends.
+  runningStragglerNote: string | null;
 };
 
 type RunParts = {
@@ -480,7 +482,12 @@ function buildRun(input: RunInput, context: PeriodContext): PeriodRun {
 
 function getStragglerAction(
   offCycleRuns: PayRunRow[],
+  runningNote: string | null,
 ): Pick<Straggler, "hasOffCycleDraft" | "actionLabel" | "note"> {
+  if (runningNote !== null) {
+    return { hasOffCycleDraft: false, actionLabel: null, note: runningNote };
+  }
+
   const unpaid = offCycleRuns.find((item) => item.status !== "paid") ?? null;
 
   let action: Pick<Straggler, "hasOffCycleDraft" | "actionLabel" | "note"> = {
@@ -509,8 +516,9 @@ function buildStragglers(
   unclaimed: PaySessionRow[],
   cleaner: RunCleaner,
   offCycleRuns: PayRunRow[],
+  runningNote: string | null,
 ): Straggler[] {
-  const action = getStragglerAction(offCycleRuns);
+  const action = getStragglerAction(offCycleRuns, runningNote);
   return unclaimed
     .filter((row) => isUnclaimedClosed(row) || getProblemKind(row) !== null)
     .sort(byDateThenStart)
@@ -611,6 +619,7 @@ function buildCleanerRuns(
         unclaimed,
         toRunCleaner(employeeId, cleaner),
         storedRuns.filter((item) => item.kind === "off_cycle"),
+        context.runningStragglerNote,
       );
 
   return { runs: [...claimedRuns, ...draftRuns], stragglers };
@@ -679,6 +688,9 @@ export function buildPeriodView(
     ),
     runLines: data.runLines,
     adjustments: data.adjustments,
+    runningStragglerNote: isPeriodEnded(period, now)
+      ? null
+      : `Pay with an off-cycle run after ${formatShortDate(period.end)}`,
   };
   const cleanersById = new Map(data.cleaners.map((item) => [item.id, item]));
   const employeeIds = [

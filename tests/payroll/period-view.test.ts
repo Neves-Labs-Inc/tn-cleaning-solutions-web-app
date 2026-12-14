@@ -329,6 +329,51 @@ describe("buildPeriodView: claimed runs and stragglers", () => {
     assert.equal(view.counts.stragglers, 1);
   });
 
+  it("lists a shift closed after an early finalize as a straggler with no action while the period runs", () => {
+    const early = run("r-ana", "ana", {
+      status: "finalized",
+      period_start: OCT_19.start,
+    });
+    const data = payrollData({
+      runs: [early],
+      sessions: [
+        claimed(session("s1", "ana", { period_start: OCT_19.start }), early),
+        session("s2", "ana", {
+          period_start: OCT_19.start,
+          scheduled_date: "2026-10-21",
+        }),
+      ],
+    });
+
+    const straggler = only(buildPeriodView(data, OCT_19, NOW).stragglers);
+
+    assert.equal(straggler.session.appointmentEmployeeId, "s2");
+    assert.equal(straggler.actionLabel, null);
+    assert.equal(straggler.note, "Pay with an off-cycle run after Nov 1");
+  });
+
+  it("keeps a problem straggler's Time Sheets link while the period runs", () => {
+    const early = run("r-ana", "ana", {
+      status: "finalized",
+      period_start: OCT_19.start,
+    });
+    const data = payrollData({
+      runs: [early],
+      sessions: [
+        missingClock("s2", "ana", {
+          period_start: OCT_19.start,
+          scheduled_date: "2026-10-21",
+        }),
+      ],
+    });
+
+    const straggler = only(buildPeriodView(data, OCT_19, NOW).stragglers);
+
+    assert.equal(straggler.problem, "missing_clock");
+    assert.notEqual(straggler.href, null);
+    assert.equal(straggler.note, null);
+  });
+
   it("puts stragglers on a started off-cycle draft, listed after regular runs", () => {
     const paid = run("r-carla", "carla", {
       status: "paid",
@@ -704,7 +749,11 @@ describe("buildPeriodView: payout parts", () => {
   });
 
   it("has no parts until the run is paid", () => {
-    const view = buildPeriodView(payrollData({ runs: [run("r-ana", "ana")] }), OCT_5, NOW);
+    const view = buildPeriodView(
+      payrollData({ runs: [run("r-ana", "ana")] }),
+      OCT_5,
+      NOW,
+    );
 
     assert.deepEqual(view.runs[0].payoutParts, []);
   });

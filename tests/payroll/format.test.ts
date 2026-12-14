@@ -146,7 +146,7 @@ describe("getRunStateLine", () => {
     });
   });
 
-  it("leads with the blocker on a blocked draft in a running period", () => {
+  it("says the blocker alone on a blocked draft in a running period", () => {
     const data = payrollData({
       sessions: [missingClock("s1", "ana", { period_start: OCT_19.start })],
     });
@@ -155,7 +155,7 @@ describe("getRunStateLine", () => {
 
     assert.deepEqual(getRunStateLine(draft, view.status), {
       tone: "destructive",
-      text: "Fix 1 Missing clock to finalize from Mon Nov 2",
+      text: "Fix 1 Missing clock to finalize",
     });
   });
 

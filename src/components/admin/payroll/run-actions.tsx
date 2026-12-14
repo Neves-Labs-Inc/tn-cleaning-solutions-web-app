@@ -29,6 +29,7 @@ import {
 } from "@/lib/payroll/period-actions";
 import type { PeriodRun, PeriodStatus } from "@/lib/payroll/period-view";
 import { formatCents } from "@/lib/pricing/money";
+import { formatShortDate } from "@/lib/payroll/period";
 import { cn } from "@/lib/utils";
 
 type RunActionsProps = {
@@ -49,6 +50,10 @@ const AREA_CLASS_NAME =
 const PAID_AREA_CLASS_NAME =
   "flex flex-wrap items-center gap-2 rounded-lg bg-card p-3 ring-1 ring-foreground/10 animate-in fade-in-0 duration-base";
 const BUTTON_CLASS_NAME = "w-full md:w-auto";
+
+function getFinalizeEarlyLabel(run: PeriodRun): string {
+  return `Finalize early ${formatCents(run.totalCents)}`;
+}
 
 function getFinalizeLabel(run: PeriodRun): string {
   return `Finalize ${formatCents(run.totalCents)}`;
@@ -124,21 +129,38 @@ function ActionButtons({
   undoReasonId,
 }: ActionButtonsProps): React.ReactNode {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const { pendingAction, refusal, primaryRef, finalize, undo, remove } =
-    useRunActions({
-      run,
-      periodStart: periodActions.periodStart,
-      periodLabel: periodActions.periodLabel,
-      onRemoved: periodActions.focusAddCleaner,
-    });
+  const [isEarlyConfirmOpen, setIsEarlyConfirmOpen] = useState(false);
+  const {
+    pendingAction,
+    refusal,
+    primaryRef,
+    finalize,
+    finalizeEarly,
+    undo,
+    remove,
+  } = useRunActions({
+    run,
+    periodStart: periodActions.periodStart,
+    periodLabel: periodActions.periodLabel,
+    onRemoved: periodActions.focusAddCleaner,
+  });
   const isBusy = pendingAction !== null;
   const firstName = getFirstName(run.cleaner.name);
   const isDraft =
     kind === "running" ||
+    kind === "draft_early" ||
     kind === "draft_ready" ||
     kind === "draft_blocked" ||
     kind === "draft_empty_added";
   const isFinalizeDisabled = kind === "running" || kind === "draft_blocked";
+  // A blocker in the running period holds up Finalize early, not the Monday Finalize.
+  const isBlockedWhileRunning =
+    kind === "draft_blocked" && !periodActions.isEnded;
+
+  async function handleConfirmFinalizeEarly(): Promise<void> {
+    await finalizeEarly();
+    setIsEarlyConfirmOpen(false);
+  }
 
   async function handleConfirmUndo(): Promise<void> {
     await undo();
@@ -160,10 +182,27 @@ function ActionButtons({
         />
       ) : null}
 
-      {isDraft ? (
+      {kind === "draft_early" ? (
         <SubmitButton
           ref={primaryRef}
-          label={getFinalizeLabel(run)}
+          label={getFinalizeEarlyLabel(run)}
+          pendingLabel="Finalizing…"
+          icon={<FileCheck2 aria-hidden="true" />}
+          isPending={pendingAction === "finalize_early"}
+          disabled={isBusy}
+          className={cn(BUTTON_CLASS_NAME, PRESS_CLASS_NAME)}
+          onClick={() => setIsEarlyConfirmOpen(true)}
+        />
+      ) : null}
+
+      {isDraft && kind !== "draft_early" ? (
+        <SubmitButton
+          ref={primaryRef}
+          label={
+            isBlockedWhileRunning
+              ? getFinalizeEarlyLabel(run)
+              : getFinalizeLabel(run)
+          }
           pendingLabel="Finalizing…"
           icon={<FileCheck2 aria-hidden="true" />}
           isPending={pendingAction === "finalize"}
@@ -208,6 +247,19 @@ function ActionButtons({
           {refusal}
         </p>
       )}
+
+      <ConfirmDialog
+        open={isEarlyConfirmOpen}
+        onOpenChange={setIsEarlyConfirmOpen}
+        title={`Finalize ${run.cleaner.name}'s run early?`}
+        description={`${run.cleaner.name}'s regular run of ${formatCents(run.totalCents)} is finalized now, with the closed shifts so far. Shifts ${firstName} works later in this period will be paid by an off-cycle run after ${formatShortDate(periodActions.periodEnd)}.`}
+        confirmLabel={getFinalizeEarlyLabel(run)}
+        pendingLabel="Finalizing…"
+        keepLabel="Keep draft"
+        confirmVariant="default"
+        returnFocusRef={primaryRef}
+        onConfirm={handleConfirmFinalizeEarly}
+      />
 
       <ConfirmDialog
         open={isConfirmOpen}
