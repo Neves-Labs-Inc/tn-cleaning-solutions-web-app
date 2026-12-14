@@ -338,8 +338,8 @@ select is(public.pgtap_claims((public.pgtap_run('e0000000-0000-4000-8000-0000000
 -- Adjustments ----------------------------------------------------------------------------------
 
 select is(public.pgtap_refusal($$
-	select public.add_pay_adjustment('e0000000-0000-4000-8000-00000000000a', public.pgtap_running_period(), 500, 'Gas', null)
-$$), 'period_not_ended', 'an Adjustment is refused while the period is running');
+	select public.add_pay_adjustment('e0000000-0000-4000-8000-00000000000a', public.pgtap_running_period() + 14, 500, 'Gas', null)
+$$), 'period_not_ended', 'an Adjustment is refused for a period that hasn''t started');
 select is(public.pgtap_refusal($$
 	select public.add_pay_adjustment('e0000000-0000-4000-8000-00000000000a', public.pgtap_early_period(), 500, 'Gas', null)
 $$), 'before_payroll_start', 'an Adjustment is refused before the Payroll start');

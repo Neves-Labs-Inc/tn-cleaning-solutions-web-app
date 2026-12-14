@@ -1,9 +1,10 @@
 // Mirrors the CASE block of payroll_error() in the newest migration that defines it
-// (supabase/migrations/20261123100000_split_payout.sql); tests/payroll/errors.test.ts fails
+// (supabase/migrations/20261214120000_finalize_early.sql); tests/payroll/errors.test.ts fails
 // when the two drift.
 export const PAYROLL_ERROR_CODES = [
   "not_admin",
   "period_not_ended",
+  "period_not_running",
   "before_payroll_start",
   "nothing_to_finalize",
   "blocked",
@@ -23,6 +24,7 @@ export const PAYROLL_ERROR_CODES = [
   "paid_on_required",
   "paid_on_future",
   "paid_on_before_period_end",
+  "paid_on_before_finalized",
   "not_paid",
   "split_too_few_parts",
   "split_part_not_positive",
@@ -69,6 +71,7 @@ const PAYROLL_ERROR_STATUSES: Partial<Record<PayrollErrorCode, number>> = {
 const PAYROLL_ERROR_MESSAGES: Record<PayrollErrorCode, string> = {
   not_admin: "Only an admin can change payroll.",
   period_not_ended: "This Pay period hasn't ended yet.",
+  period_not_running: "Finalize early is only for the running Pay period.",
   before_payroll_start: "This Pay period is before the Payroll start.",
   nothing_to_finalize: "There's no draft Pay run to finalize.",
   blocked: "Fix this Cleaner's problem sessions and Pay rate to finalize.",
@@ -89,6 +92,7 @@ const PAYROLL_ERROR_MESSAGES: Record<PayrollErrorCode, string> = {
   paid_on_required: "Enter the paid date",
   paid_on_future: "The paid date can't be in the future",
   paid_on_before_period_end: "The paid date can't be before the Pay period ends",
+  paid_on_before_finalized: "The paid date can't be before the day this Pay run was finalized",
   not_paid: "Only a paid Pay run's payout can be edited.",
   split_too_few_parts: "Add at least two parts",
   split_part_not_positive: "Each part needs an amount above $0",

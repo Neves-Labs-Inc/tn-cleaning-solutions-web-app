@@ -1047,6 +1047,7 @@ export type Database = {
           paid_on: string | null
           payout_method: string | null
           payout_parts: Json | null
+          finalized_at: string | null
         }
         Relationships: []
       }
@@ -1205,6 +1206,10 @@ export type Database = {
           detail: Json | null
           pay_run_id: string | null
         }[]
+      }
+      finalize_pay_run_early: {
+        Args: { p_employee_id: string; p_period_start: string }
+        Returns: string
       }
       undo_finalize_pay_run: {
         Args: { p_run_id: string }

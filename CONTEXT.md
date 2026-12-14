@@ -49,11 +49,11 @@ _Avoid_: no-show (it may be a forgotten clock-in)
 A closed session whose Clocked time is under half or over one and a half times the appointment's scheduled length. An admin can acknowledge it with a note; the acknowledgement lapses if the clock times change, and is kept unless its appointment is deleted.
 
 **Pay run**:
-What one Cleaner is owed for a Pay period: her closed shifts in it not on another Pay run, and its Adjustments. It is a draft until finalized: computed live from the source data, never stored. Finalizing claims its shifts so no other Pay run includes them, but its amounts still follow the source data until it is marked paid. Once paid, its amounts are frozen and its sessions' clocks are locked.
+What one Cleaner is owed for a Pay period: her closed shifts in it not on another Pay run, and its Adjustments. It is a draft until finalized: computed live from the source data, never stored. Finalizing claims its shifts so no other Pay run includes them, but its amounts still follow the source data until it is marked paid. Once paid, its amounts are frozen and its sessions' clocks are locked. A run finalized early (see **Finalize early**) is paid with a paid date from the day it was finalized; any other run, from its Pay period's last day.
 _Avoid_: payroll report, pay slip, preview
 
 **Pay period**:
-The business's regular two-week pay cycle, Monday to Sunday twice, anchored on Monday October 5, 2026. Its range is fixed. While it runs, each Cleaner's draft Pay run can be seen but not finalized; once it ends, every Cleaner with a closed shift or a problem Time sheet flag in it has a draft for an admin to review and finalize. Nobody is paid for a Pay period before it ends. Only Pay periods from the Payroll start on exist in Payroll.
+The business's regular two-week pay cycle, Monday to Sunday twice, anchored on Monday October 5, 2026. Its range is fixed. While it runs, each Cleaner's draft Pay run can be seen, and an admin can Finalize early one Cleaner's run, whose later shifts that period then wait for an Off-cycle run after the period ends; every other Pay run is finalized once the period ends, when every Cleaner with a closed shift or a problem Time sheet flag in it has a draft for an admin to review and finalize. Only Pay periods from the Payroll start on exist in Payroll.
 _Avoid_: pay cycle, payroll week
 
 **Payroll start**:
@@ -61,8 +61,12 @@ The first Pay period paid through the app, fixed when Payroll launches. Earlier 
 _Avoid_: go-live date, cutover
 
 **Off-cycle run**:
-A Pay run an admin makes for a shift in an ended Pay period that became payable after that period's Pay run was finalized. The Pay period shows such a shift as unpaid until an off-cycle run pays it. A shift is still never paid twice.
-_Avoid_: bonus run, early payout
+A Pay run an admin makes for a shift in an ended Pay period that became payable after that period's Pay run was finalized. The Pay period shows such a shift as unpaid until an off-cycle run pays it. A shift is still never paid twice. It also pays the shifts a Cleaner worked after a Finalize early.
+_Avoid_: bonus run
+
+**Finalize early**:
+An admin finalizing one Cleaner's regular Pay run before its Pay period ends, for example when she is leaving. It claims her closed shifts so far and follows every other Pay run rule: it can be undone while unpaid, takes Adjustments and is marked paid like any run, with a paid date from the day it was finalized.
+_Avoid_: early payout, partial payout
 
 **Payout method**:
 How an admin paid a Cleaner a Pay run, as free text: e-Transfer and Cash are suggested, but any method can be entered. Each Cleaner has a default, set only by an admin, with an optional e-Transfer contact. A Pay run is paid in full on one paid date, by one Payout method or as a Split payout, recorded when the run is marked paid. Both can be fixed afterwards, but a paid Pay run can't go back to unpaid. A $0 or negative Pay run is finalized and marked paid like any other, always by one method.
