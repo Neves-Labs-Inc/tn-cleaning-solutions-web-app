@@ -18,6 +18,7 @@ type ClientEditDialogProps = {
     phone: string | null
     notes: string | null
     is_active: boolean
+    start_date: string | null
   }
 }
 

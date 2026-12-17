@@ -27,7 +27,10 @@ type ClientFormProps = {
     phone: string | null
     notes: string | null
     is_active: boolean
+    start_date: string | null
   }
+  // Create only: today's business date, so the field opens on Toronto's today and not the browser's.
+  defaultStartDate?: string
   // Dialog mode: the form sits in a ResponsiveDialog, and these replace the page's redirect and Cancel link.
   dialog?: {
     onSuccess: () => void
@@ -44,13 +47,17 @@ const initialState: ClientActionResult = {
 const SAVE_FAILED_MESSAGE = "Couldn't save the client. Try again."
 const NAME_ERROR_ID = 'client-name-error'
 const EMAIL_ERROR_ID = 'client-email-error'
+const START_DATE_ERROR_ID = 'client-start-date-error'
 
-export function ClientForm({ client, dialog }: ClientFormProps) {
+export function ClientForm({ client, defaultStartDate, dialog }: ClientFormProps) {
   const appointmentsCache = useAppointmentsCache()
   const saveAction = client ? updateClient.bind(null, client.id) : createClient
   const [isActive, setIsActive] = useState(client?.is_active ?? true)
+  // Controlled, so a refused save keeps the typed date and Clear can empty it.
+  const [startDate, setStartDate] = useState(client ? (client.start_date ?? '') : (defaultStartDate ?? ''))
   const nameRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
+  const startDateRef = useRef<HTMLInputElement>(null)
 
   // Patch the cache before the action runs so rows show the new name at once; a refused or failed
   // save undoes the rename, so rows never show a name that wasn't saved. Create redirects on success,
@@ -98,6 +105,8 @@ export function ClientForm({ client, dialog }: ClientFormProps) {
       nameRef.current?.focus()
     } else if (fieldErrors?.email) {
       emailRef.current?.focus()
+    } else if (fieldErrors?.start_date) {
+      startDateRef.current?.focus()
     }
   }, [fieldErrors])
 
@@ -159,6 +168,38 @@ export function ClientForm({ client, dialog }: ClientFormProps) {
             defaultValue={client?.phone ?? ''}
             placeholder="(416) 555-0100"
           />
+        </Field>
+      </div>
+
+      <div className="grid sm:grid-cols-2 sm:gap-4">
+        <Field data-invalid={Boolean(fieldErrors?.start_date)}>
+          <FieldLabel htmlFor="client-start-date">Client since</FieldLabel>
+          <div className="flex items-start gap-2">
+            <Input
+              ref={startDateRef}
+              id="client-start-date"
+              name="start_date"
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              aria-invalid={Boolean(fieldErrors?.start_date)}
+              aria-describedby={fieldErrors?.start_date ? START_DATE_ERROR_ID : undefined}
+              className="min-w-0 flex-1 transition-[border-color,box-shadow] duration-fast md:hover:border-foreground/30"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label="Clear client since date"
+              disabled={startDate === ''}
+              onClick={() => setStartDate('')}
+              className="shrink-0 transition-[background-color,scale] duration-fast active:scale-[0.98] active:bg-muted"
+            >
+              Clear
+            </Button>
+          </div>
+          {fieldErrors?.start_date ? (
+            <FieldError id={START_DATE_ERROR_ID}>{fieldErrors.start_date}</FieldError>
+          ) : null}
         </Field>
       </div>
 

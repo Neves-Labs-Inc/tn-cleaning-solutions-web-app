@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 
 import { ClientForm } from '@/components/admin/client-form'
+import { getBusinessDate } from '@/lib/schedule/business-time'
 
 export default function NewClientPage() {
   return (
@@ -22,7 +23,7 @@ export default function NewClientPage() {
         </div>
       </section>
 
-      <ClientForm />
+      <ClientForm defaultStartDate={getBusinessDate(new Date())} />
     </div>
   )
 }
