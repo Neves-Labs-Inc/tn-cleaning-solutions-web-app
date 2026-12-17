@@ -101,6 +101,7 @@ export type Database = {
           created_at: string
           updated_at: string
           is_archived: boolean
+          start_date: string | null
         }
         Insert: {
           id?: string
@@ -113,6 +114,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_archived?: boolean
+          start_date?: string | null
         }
         Update: {
           id?: string
@@ -125,6 +127,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_archived?: boolean
+          start_date?: string | null
         }
         Relationships: []
       }
