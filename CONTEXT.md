@@ -112,7 +112,7 @@ An appointment an admin removed for good, with its crew rows, clocks, Clock corr
 _Avoid_: archived appointment, removed appointment
 
 **Series**:
-A set of recurring appointments for one client and Job, generated from a recurrence rule and the Series' default crew, times and notes. Every Series is kept generated 6 months ahead until its end date or count stops it; an appointment removed from it is never generated again.
+A set of recurring appointments for one client and Job, generated from a recurrence rule and the Series' default crew, times and notes. An open-ended Series (no end date, no max occurrences) is topped up nightly to 6 months ahead from its default crew, times and notes (a pg_cron job, scheduled by a migration that the CI deploy job applies; it works unchanged on hosted Supabase or the self-hosted stack); one with an end date or max occurrences is generated in full. Max occurrences counts every visit in the Series. An appointment removed from it is never generated again.
 _Avoid_: recurrence, recurring appointment
 
 **Protected appointment**:

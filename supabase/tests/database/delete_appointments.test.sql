@@ -1,8 +1,8 @@
--- delete_appointments and the narrowed append-only guard (20261014193700).
+-- delete_appointments (20261014193700, 20261219120000) and the narrowed append-only guard.
 --
 -- Pins what a permanent delete removes (crew rows, clocks, Clock corrections, acknowledgements,
 -- invoice lines), what it does to each invoice it touches, the paid-invoice skip, the Series
--- change per scope, that deleting a completed visit never creates a draft, and that
+-- change per scope, the refusal of a visit outside the given Series, that deleting a completed visit never creates a draft, and that
 -- clock_corrections and odd_duration_acknowledgements stay append-only outside the function.
 --
 -- Fixtures are built here and rolled back; nothing depends on seed.sql or test-data.sql.
@@ -11,7 +11,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(35);
+select plan(46);
 
 
 -- Helpers (as postgres) ------------------------------------------------------------------------
@@ -56,7 +56,7 @@ insert into public.recurrence_series (id, interval_unit, interval_count, start_d
 
 -- v1: completed, clocked, corrected and acknowledged, the only line on draft i1, in s1.
 -- v2, v3: completed, both on issued i2. v4: completed, on issued i3 with v5's Cancelled line.
--- v6: cancelled, its Cancelled line on paid i4, where v7 is live. v8, v9: s2. v10 (on paid i4),
+-- v6: cancelled, its Cancelled line on paid i4, where v7 (s1) is live. v8, v9: s2. v10 (on paid i4),
 -- v11: s3. v12: completed and clocked, no line. v13: archived.
 insert into public.appointments (id, client_id, job_id, scheduled_date, scheduled_start_time, scheduled_end_time, status, is_archived, recurrence_series_id)
 values
@@ -66,7 +66,7 @@ values
 	('d9000000-0000-4000-8000-000000000004', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-09-04', '09:00', '11:00', 'completed', false, null),
 	('d9000000-0000-4000-8000-000000000005', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-09-05', '09:00', '11:00', 'cancelled', false, null),
 	('d9000000-0000-4000-8000-000000000006', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-09-06', '09:00', '11:00', 'cancelled', false, null),
-	('d9000000-0000-4000-8000-000000000007', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-09-07', '09:00', '11:00', 'completed', false, null),
+	('d9000000-0000-4000-8000-000000000007', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-09-07', '09:00', '11:00', 'completed', false, '59000000-0000-4000-8000-000000000001'),
 	('d9000000-0000-4000-8000-000000000008', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-11-01', '09:00', '11:00', 'scheduled', false, '59000000-0000-4000-8000-000000000002'),
 	('d9000000-0000-4000-8000-000000000009', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-11-08', '09:00', '11:00', 'scheduled', false, '59000000-0000-4000-8000-000000000002'),
 	('d9000000-0000-4000-8000-000000000010', 'c9000000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000001', '2026-12-01', '09:00', '11:00', 'completed', false, '59000000-0000-4000-8000-000000000003'),
@@ -138,6 +138,44 @@ select is(public.pgtap_raised($$
 $$), '22023', 'delete without a series id raises 22023');
 
 
+-- Series tie: a visit outside the given Series refuses the whole call --------------------------
+
+select throws_ok($$
+	select public.delete_appointments(array['d9000000-0000-4000-8000-000000000008']::uuid[], '59000000-0000-4000-8000-000000000003', 'end_before', '2026-12-08')
+$$, '22023', 'A visit is not in the series.', 'end_before with a visit from another Series raises 22023');
+select throws_ok($$
+	select public.delete_appointments(array['d9000000-0000-4000-8000-000000000011', 'd9000000-0000-4000-8000-000000000008']::uuid[], '59000000-0000-4000-8000-000000000003', 'delete', null)
+$$, '22023', 'A visit is not in the series.', 'delete with one visit from another Series raises 22023');
+select throws_ok($$
+	select public.delete_appointments(array['d9000000-0000-4000-8000-000000000012', 'd9000000-0000-4000-8000-000000000002']::uuid[], '59000000-0000-4000-8000-000000000002', 'end_before', '2026-11-08')
+$$, '22023', 'A visit is not in the series.', 'one-off visits with a series id raise 22023');
+select throws_ok($$
+	select public.delete_appointments(array['d9000000-0000-4000-8000-000000000012']::uuid[], '59000000-0000-4000-8000-000000000001', 'none', null)
+$$, '22023', 'A visit is not in the series.', 'a series id with none still ties the visits to it');
+
+reset role;
+
+select is((select count(*) from public.appointments where id in (
+	'd9000000-0000-4000-8000-000000000002', 'd9000000-0000-4000-8000-000000000008',
+	'd9000000-0000-4000-8000-000000000011', 'd9000000-0000-4000-8000-000000000012')),
+	4::bigint, 'a refused call deletes no visit');
+select ok((select recurrence_series_id from public.appointments where id = 'd9000000-0000-4000-8000-000000000008') = '59000000-0000-4000-8000-000000000002'
+	and (select recurrence_series_id from public.appointments where id = 'd9000000-0000-4000-8000-000000000011') = '59000000-0000-4000-8000-000000000003',
+	'a refused call leaves the visits in their Series');
+select ok(exists (select 1 from public.appointment_employees where id = 'f9000000-0000-4000-8000-000000000012')
+	and exists (select 1 from public.clock_corrections where appointment_employee_id = 'f9000000-0000-4000-8000-000000000012'),
+	'a refused call keeps the crew rows and their Clock corrections');
+select is((select count(*) from public.invoice_appointments where invoice_id = '19000000-0000-4000-8000-000000000002' and not is_archived),
+	2::bigint, 'a refused call keeps the invoice lines');
+select is((select row(status, total_cents)::text from public.invoices_with_status where id = '19000000-0000-4000-8000-000000000002'),
+	'(issued,12000)', 'a refused call leaves the invoice as it was');
+select is((select count(*) from public.recurrence_series where id in ('59000000-0000-4000-8000-000000000002', '59000000-0000-4000-8000-000000000003') and end_date is null),
+	2::bigint, 'a refused call leaves both Series whole and open-ended');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "a9000000-0000-4000-8000-000000000001", "role": "authenticated", "email": "pgtap.delete.admin@example.test", "app_metadata": {"role": "admin"}}';
+
+
 -- The calls, as admin --------------------------------------------------------------------------
 
 create temporary table results (label text primary key, result jsonb) on commit drop;
@@ -156,7 +194,8 @@ insert into results values ('issued', public.delete_appointments(array[
 ]::uuid[], null, 'none', null));
 
 insert into results values ('future', public.delete_appointments(array[
-	'd9000000-0000-4000-8000-000000000009'
+	'd9000000-0000-4000-8000-000000000009',
+	'd9000000-0000-4000-8000-0000000000ff'
 ]::uuid[], '59000000-0000-4000-8000-000000000002', 'end_before', '2026-11-08'));
 
 insert into results values ('series', public.delete_appointments(array[
@@ -172,6 +211,8 @@ reset role;
 select is((select result from results where label = 'occurrence'),
 	'{"deleted": ["d9000000-0000-4000-8000-000000000001", "d9000000-0000-4000-8000-000000000012"], "skipped": [], "invoice_ids": ["19000000-0000-4000-8000-000000000001"]}'::jsonb,
 	'returns the deleted ids and the invoice that lost a line, leaving archived and missing ids out silently');
+select ok((select result -> 'deleted' from results where label = 'occurrence') ? 'd9000000-0000-4000-8000-000000000012',
+	'with no series id and none, a one-off visit is deleted');
 select is_empty($$ select 1 from public.appointments where id in ('d9000000-0000-4000-8000-000000000001', 'd9000000-0000-4000-8000-000000000012') $$,
 	'the visits are gone');
 select is_empty($$ select 1 from public.appointment_employees where appointment_id in ('d9000000-0000-4000-8000-000000000001', 'd9000000-0000-4000-8000-000000000012') $$,
@@ -242,7 +283,7 @@ select ok(exists (select 1 from public.recurrence_series where id = '59000000-00
 	'occurrence leaves the Series alone');
 
 select is((select result -> 'deleted' from results where label = 'future'),
-	'["d9000000-0000-4000-8000-000000000009"]'::jsonb, 'future deletes the visits sent');
+	'["d9000000-0000-4000-8000-000000000009"]'::jsonb, 'future deletes the visits sent, ignoring a missing id');
 select is((select end_date from public.recurrence_series where id = '59000000-0000-4000-8000-000000000002'),
 	'2026-11-07'::date, 'future ends the Series the day before the chosen visit');
 select ok(exists (select 1 from public.appointments where id = 'd9000000-0000-4000-8000-000000000008' and recurrence_series_id = '59000000-0000-4000-8000-000000000002'),

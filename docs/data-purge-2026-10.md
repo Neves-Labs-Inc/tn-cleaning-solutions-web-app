@@ -16,7 +16,7 @@ Source: client meeting 2026-10-13, requirements 6 and 7.
 **Removes**
 
 - every appointment, of any date, status or archive state;
-- every recurring Series;
+- every recurring Series and its default crew;
 - every invoice of every status, and every invoice line;
 - every time-sheet session, Clock correction and Odd duration acknowledgement;
 - the invoice number counters, so numbering restarts at 001;

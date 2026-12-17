@@ -241,6 +241,14 @@ export function readMarkPaidRows(
 // One part row as typed: the amount is dollars text until it is read.
 export type PartDraft = { method: string; amount: string };
 
+// A Split payout is a few Payout methods at most; this stops a runaway request. The server
+// refuses more, and the editor stops offering Add part here.
+export const MAX_SPLIT_PARTS = 20;
+
+export function canAddPart(parts: PartDraft[]): boolean {
+  return parts.length < MAX_SPLIT_PARTS;
+}
+
 export type PartRowError = { method: string | null; amount: string | null };
 
 export type SplitSumLine = { text: string; tone: "muted" | "destructive" };

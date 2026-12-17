@@ -3,9 +3,10 @@ import { describe, it } from "node:test";
 
 import {
   INTERVAL_CAPS,
-  followingRecurrenceDates,
+  generatedThrough,
   intervalLabel,
   recurrenceDates,
+  regeneratedSeriesDates,
   type Interval,
 } from "../../src/lib/appointments/recurrence.ts";
 
@@ -198,12 +199,23 @@ describe("recurrenceDates", () => {
   });
 });
 
-describe("followingRecurrenceDates", () => {
+describe("regeneratedSeriesDates with an empty Series", () => {
   const WEEKLY: Interval = { unit: "week", count: 1 };
+  const following = (input: {
+    anchorDate: string;
+    interval: Interval;
+    endDate: string | null;
+    maxOccurrences: number | null;
+  }) =>
+    regeneratedSeriesDates({
+      ...input,
+      existingCount: 0,
+      preservedDates: new Set(),
+    });
 
   it("starts one interval after the anchor, on the same weekday", () => {
     assert.deepEqual(
-      followingRecurrenceDates({
+      following({
         anchorDate: "2026-03-10",
         interval: { unit: "week", count: 2 },
         endDate: "2026-04-21",
@@ -215,7 +227,7 @@ describe("followingRecurrenceDates", () => {
 
   it("returns max occurrences following dates, not counting the anchor", () => {
     assert.deepEqual(
-      followingRecurrenceDates({
+      following({
         anchorDate: "2026-03-10",
         interval: WEEKLY,
         endDate: null,
@@ -226,7 +238,7 @@ describe("followingRecurrenceDates", () => {
   });
 
   it("returns up to 365 following dates", () => {
-    const dates = followingRecurrenceDates({
+    const dates = following({
       anchorDate: "2026-01-01",
       interval: { unit: "day", count: 1 },
       endDate: "2030-01-01",
@@ -238,7 +250,7 @@ describe("followingRecurrenceDates", () => {
   });
 
   it("runs six months from the anchor when open-ended", () => {
-    const dates = followingRecurrenceDates({
+    const dates = following({
       anchorDate: "2026-01-15",
       interval: { unit: "month", count: 1 },
       endDate: null,
@@ -257,7 +269,7 @@ describe("followingRecurrenceDates", () => {
 
   it("returns nothing when the end date is the anchor", () => {
     assert.deepEqual(
-      followingRecurrenceDates({
+      following({
         anchorDate: "2026-03-10",
         interval: WEEKLY,
         endDate: "2026-03-10",
@@ -285,5 +297,151 @@ describe("intervalLabel", () => {
 describe("INTERVAL_CAPS", () => {
   it("caps each unit at a year's worth or two years of months", () => {
     assert.deepEqual(INTERVAL_CAPS, { day: 365, week: 52, month: 24 });
+  });
+});
+
+describe("generatedThrough", () => {
+  it("is the last date of the 6-month horizon for an open-ended weekly rule", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: null,
+        maxOccurrences: null,
+      }),
+      "2026-06-29",
+    );
+  });
+
+  it("keeps the clamped month-end for a monthly rule from Jan 31", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-31",
+        interval: { unit: "month", count: 1 },
+        endDate: null,
+        maxOccurrences: null,
+      }),
+      "2026-07-31",
+    );
+  });
+
+  it("stops at the last occurrence on or before the end date", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: "2026-01-20",
+        maxOccurrences: null,
+      }),
+      "2026-01-19",
+    );
+  });
+
+  it("stops at the max-th occurrence", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: null,
+        maxOccurrences: 3,
+      }),
+      "2026-01-19",
+    );
+  });
+
+  it("falls back to the anchor when the rule produces nothing", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: "2026-01-01",
+        maxOccurrences: null,
+      }),
+      "2026-01-05",
+    );
+  });
+});
+
+describe("regeneratedSeriesDates", () => {
+  const WEEKLY: Interval = { unit: "week", count: 1 };
+  const base = {
+    anchorDate: "2026-03-10",
+    interval: WEEKLY,
+    endDate: null,
+    maxOccurrences: null,
+    existingCount: 0,
+    preservedDates: new Set<string>(),
+  };
+
+  it("returns max minus existing dates after the anchor", () => {
+    const dates = regeneratedSeriesDates({
+      ...base,
+      maxOccurrences: 10,
+      existingCount: 4,
+    });
+
+    assert.equal(dates.length, 6);
+    assert.equal(dates[0], "2026-03-17");
+    assert.equal(dates[5], "2026-04-21");
+  });
+
+  it("returns nothing when the Series already has max visits or more", () => {
+    for (const existingCount of [10, 12]) {
+      assert.deepEqual(
+        regeneratedSeriesDates({ ...base, maxOccurrences: 10, existingCount }),
+        [],
+      );
+    }
+  });
+
+  it("skips preserved dates and takes the next ones, still capped at max minus existing", () => {
+    assert.deepEqual(
+      regeneratedSeriesDates({
+        ...base,
+        maxOccurrences: 5,
+        existingCount: 2,
+        preservedDates: new Set(["2026-03-24"]),
+      }),
+      ["2026-03-17", "2026-03-31", "2026-04-07"],
+    );
+  });
+
+  it("returns every date up to the end date, minus preserved ones, when max is null", () => {
+    assert.deepEqual(
+      regeneratedSeriesDates({
+        ...base,
+        endDate: "2026-04-07",
+        preservedDates: new Set(["2026-03-24"]),
+      }),
+      ["2026-03-17", "2026-03-31", "2026-04-07"],
+    );
+  });
+
+  it("runs an open-ended Series to six months after the anchor, minus preserved dates", () => {
+    const dates = regeneratedSeriesDates({
+      ...base,
+      preservedDates: new Set(["2026-03-17"]),
+    });
+
+    assert.equal(dates[0], "2026-03-24");
+    assert.equal(dates[dates.length - 1], "2026-09-08");
+  });
+
+  it("keeps month-end clamping from the anchor", () => {
+    const input = {
+      anchorDate: "2026-01-31",
+      interval: { unit: "month", count: 1 } as Interval,
+      endDate: null,
+      maxOccurrences: 4,
+    };
+
+    assert.deepEqual(
+      regeneratedSeriesDates({
+        ...input,
+        existingCount: 0,
+        preservedDates: new Set(),
+      }),
+      ["2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"],
+    );
   });
 });

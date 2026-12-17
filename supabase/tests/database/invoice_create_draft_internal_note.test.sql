@@ -1,6 +1,7 @@
 -- invoice_create_draft's p_internal_note (20261014210000), called as an authenticated admin.
 --
--- Asserts the Internal note stored on the new draft: trimmed, and NULL when blank or null. The
+-- Asserts the Internal note stored on the new draft: trimmed, NULL when blank or null, and refused
+-- past 2000 characters counting each CRLF once (20261219150000). The
 -- refusals and lines of invoice_create_draft are pinned in invoice_drafts.test.sql.
 --
 -- Fixtures are built here and rolled back; nothing depends on seed.sql or test-data.sql.
@@ -9,7 +10,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(5);
+select plan(10);
 
 
 -- Fixtures (as postgres, so RLS is bypassed) ---------------------------------------------------
@@ -29,7 +30,10 @@ values
 	('d8000000-0000-4000-8000-000000000001', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-01', '09:00', '11:00'),
 	('d8000000-0000-4000-8000-000000000002', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-02', '09:00', '11:00'),
 	('d8000000-0000-4000-8000-000000000003', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-03', '09:00', '11:00'),
-	('d8000000-0000-4000-8000-000000000004', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-04', '09:00', '11:00');
+	('d8000000-0000-4000-8000-000000000004', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-04', '09:00', '11:00'),
+	('d8000000-0000-4000-8000-000000000005', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-05', '09:00', '11:00'),
+	('d8000000-0000-4000-8000-000000000006', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-06', '09:00', '11:00'),
+	('d8000000-0000-4000-8000-000000000007', 'c8000000-0000-4000-8000-000000000001', 'b8000000-0000-4000-8000-000000000001', '2026-10-07', '09:00', '11:00');
 
 
 -- Helpers --------------------------------------------------------------------------------------
@@ -70,6 +74,27 @@ select is(public.pgtap_create_note('d8000000-0000-4000-8000-000000000004', null)
 select is((select count(*)::integer from public.invoices
 	where client_id = 'c8000000-0000-4000-8000-000000000001' and status = 'draft' and notes = 'Thanks!'),
 	4, 'each call creates its draft with the client notes as sent');
+
+
+-- 2000-character cap (CRLF counted once) --------------------------------------------------------
+
+select is(public.pgtap_create_note('d8000000-0000-4000-8000-000000000005', repeat('a', 2000)),
+	repeat('a', 2000), 'a 2000-character note is accepted');
+
+select throws_ok($$ select public.pgtap_create_note('d8000000-0000-4000-8000-000000000006', repeat('b', 2001)) $$,
+	'23514', null, 'a 2001-character note is refused by the check constraint');
+
+select is((select count(*)::integer from public.invoice_appointments where appointment_id = 'd8000000-0000-4000-8000-000000000006'),
+	0, 'the refused call creates no draft and claims no visit');
+
+-- 998 + CRLF + 998 + CRLF + 2 is 2000 counted characters, 2002 raw.
+select is(public.pgtap_create_note('d8000000-0000-4000-8000-000000000007', repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef'),
+	repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef',
+	'a note of 2000 characters counting each CRLF once is accepted and stored as sent');
+
+select is((select count(*)::integer from public.invoices
+	where client_id = 'c8000000-0000-4000-8000-000000000001' and status = 'draft'),
+	6, 'only the refused call left no draft');
 
 
 select * from finish();

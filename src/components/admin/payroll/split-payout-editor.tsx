@@ -17,6 +17,8 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import {
+  canAddPart,
+  MAX_SPLIT_PARTS,
   partRowErrors,
   splitSumLineFor,
   type PartDraft,
@@ -272,16 +274,22 @@ export function SplitPayoutEditor({
           />
         ))}
       </ul>
-      <Button
-        type="button"
-        variant="outline"
-        className={cn(OUTLINE_PRESS_CLASS_NAME, "w-full sm:w-auto")}
-        disabled={isPending}
-        onClick={handleAdd}
-      >
-        <Plus data-icon="inline-start" aria-hidden="true" />
-        Add part
-      </Button>
+      {canAddPart(parts) ? (
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(OUTLINE_PRESS_CLASS_NAME, "w-full sm:w-auto")}
+          disabled={isPending}
+          onClick={handleAdd}
+        >
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          Add part
+        </Button>
+      ) : (
+        <p className="flex min-h-(--control-height) items-center text-sm text-muted-foreground animate-in fade-in-0 duration-base ease-out-quart">
+          A split can have up to {MAX_SPLIT_PARTS} parts.
+        </p>
+      )}
       {refusal === null ? null : (
         <FieldError
           id={splitRefusalId(idPrefix)}

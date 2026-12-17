@@ -6,6 +6,7 @@ import {
   parseDollarsToCents,
   type ParsedDollars,
 } from "../pricing/money.ts";
+import { MAX_SPLIT_PARTS } from "./mark-paid.ts";
 
 // What the Payroll server actions accept from the page, parsed before any SQL runs. Pure. The SQL
 // functions check every rule again; this gives the form its field errors.
@@ -49,8 +50,6 @@ export type SplitPayoutEdit = SplitMarkPaidRequest;
 
 // One mark_pay_runs_paid call takes one savepoint per run; no period has anywhere near this many.
 const MAX_MARK_PAID_ITEMS = 200;
-// A Split payout is a few Payout methods at most; this only stops a runaway request.
-const MAX_SPLIT_PARTS = 20;
 
 export const ADJUSTMENT_AMOUNT_ERROR = "Enter an amount, e.g. 20 or -12.50";
 export const ADJUSTMENT_REASON_ERROR = "Add a reason the Cleaner will see";

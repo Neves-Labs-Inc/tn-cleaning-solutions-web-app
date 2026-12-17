@@ -69,7 +69,7 @@ function occurrenceAt(anchor: Date, interval: Interval, index: number): Date {
   return date;
 }
 
-type RecurrenceInput = {
+export type RecurrenceInput = {
   anchorDate: string;
   interval: Interval;
   endDate: string | null;
@@ -99,9 +99,41 @@ export function recurrenceDates(input: RecurrenceInput): string[] {
   return generateDates(input, 0);
 }
 
-// The dates after the anchor, for a "This and following" edit where the anchor visit already exists.
-export function followingRecurrenceDates(input: RecurrenceInput): string[] {
-  return generateDates(input, 1);
+export type RegeneratedSeriesInput = Omit<RecurrenceInput, "maxOccurrences"> & {
+  maxOccurrences: number | null;
+  // Unarchived visits the Series already has, anchor and preserved ones included.
+  existingCount: number;
+  preservedDates: ReadonlySet<string>;
+};
+
+// New dates after the anchor for a "This and future" edit: max occurrences counts the whole Series.
+export function regeneratedSeriesDates(input: RegeneratedSeriesInput): string[] {
+  const { anchorDate, interval, endDate, maxOccurrences, existingCount, preservedDates } = input;
+  const remaining = maxOccurrences === null ? MAX_DATES : maxOccurrences - existingCount;
+  const limit = Math.min(remaining, MAX_DATES);
+  const anchor = parseDate(anchorDate);
+  const isOpenEnded = endDate === null && maxOccurrences === null;
+  const lastDate = isOpenEnded
+    ? formatDate(addMonths(anchor, DEFAULT_HORIZON_MONTHS))
+    : endDate;
+
+  const dates: string[] = [];
+  for (let index = 1; dates.length < limit; index++) {
+    const date = formatDate(occurrenceAt(anchor, interval, index));
+    if (lastDate !== null && date > lastDate) break;
+    // Preserved visits already exist and are in existingCount.
+    if (!preservedDates.has(date)) {
+      dates.push(date);
+    }
+  }
+  return dates;
+}
+
+// The date a fill from the anchor reaches, stored as a Series' generated_through. Never before the anchor.
+export function generatedThrough(input: RecurrenceInput): string {
+  const dates = generateDates(input, 0);
+  const last = dates[dates.length - 1] ?? input.anchorDate;
+  return last > input.anchorDate ? last : input.anchorDate;
 }
 
 export function intervalLabel(interval: Interval): string {

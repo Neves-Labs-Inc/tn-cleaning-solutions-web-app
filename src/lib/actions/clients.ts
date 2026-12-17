@@ -3,14 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+import { parseClientFormData, type ClientFieldErrors } from '@/lib/clients/client-form'
 import { ClientLocations, type LocationRef, type Result } from '@/lib/clients/client-locations'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
-
-type ClientFieldErrors = {
-  name?: string
-  email?: string
-}
 
 type LocationFieldErrors = {
   label?: string
@@ -24,15 +20,6 @@ export type ClientActionResult =
 export type LocationActionResult =
   | { success: true; data?: { id: string; clientId: string } }
   | { success: false; error: string; fieldErrors?: LocationFieldErrors }
-
-type ParsedClientInput = {
-  name: string
-  email: string | null
-  phone: string | null
-  notes: string | null
-  is_active: boolean
-  address: string
-}
 
 type ParsedLocationInput = {
   label: string
@@ -64,49 +51,6 @@ async function requireAdminRole(): Promise<{ success: true } | { success: false;
   }
 
   return { success: true }
-}
-
-function parseClientFormData(formData: FormData):
-  | { success: true; data: ParsedClientInput }
-  | { success: false; error: string; fieldErrors: ClientFieldErrors } {
-  const name = String(formData.get('name') ?? '').trim()
-  const emailRaw = String(formData.get('email') ?? '').trim()
-  const phoneRaw = String(formData.get('phone') ?? '').trim()
-  const notesRaw = String(formData.get('notes') ?? '').trim()
-  const isActive = formData.get('is_active') === 'on'
-
-  const fieldErrors: ClientFieldErrors = {}
-
-  if (!name) {
-    fieldErrors.name = 'Name is required.'
-  }
-
-  if (emailRaw) {
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailPattern.test(emailRaw)) {
-      fieldErrors.email = 'Enter a valid email address.'
-    }
-  }
-
-  if (Object.keys(fieldErrors).length > 0) {
-    return {
-      success: false,
-      error: 'Please correct the highlighted fields.',
-      fieldErrors,
-    }
-  }
-
-  return {
-    success: true,
-    data: {
-      name,
-      email: emailRaw || null,
-      phone: phoneRaw || null,
-      notes: notesRaw || null,
-      is_active: isActive,
-      address: '',
-    },
-  }
 }
 
 function parseLocationFormData(formData: FormData):
