@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(65);
+select plan(69);
 
 
 -- Helpers (as postgres) ------------------------------------------------------------------------
@@ -269,6 +269,14 @@ select is(public.pgtap_refusal(public.pgtap_mark_split(public.pgtap_run_id('e000
 	jsonb_build_array(public.pgtap_part('Cash', 20000), jsonb_build_object('method', 'e-Transfer')), public.pgtap_today())),
 	'split_part_not_positive', 'a part with no amount is refused');
 select is(public.pgtap_refusal(public.pgtap_mark_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000b'),
+	'[{"method": "Cash", "amount_cents": 20000}, {"method": "e-Transfer", "amount_cents": 9223372036854775808}]'::jsonb,
+	public.pgtap_today())),
+	'split_part_not_positive', 'a part past the bigint range is refused, not a numeric overflow');
+select is(public.pgtap_refusal(public.pgtap_mark_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000b'),
+	'[{"method": "Cash", "amount_cents": 20000}, {"method": "e-Transfer", "amount_cents": 9223372036854775807}]'::jsonb,
+	public.pgtap_today())),
+	'split_sum_mismatch', 'a part at the bigint maximum passes the amount check and fails the sum');
+select is(public.pgtap_refusal(public.pgtap_mark_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000b'),
 	jsonb_build_array(public.pgtap_part('Cash', 20000), public.pgtap_part('  cASH ', 34000)), public.pgtap_today())),
 	'split_duplicate_method', 'the same method twice is refused, trimmed and case-insensitive');
 select is(public.pgtap_refusal(public.pgtap_mark_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000b'),
@@ -421,6 +429,14 @@ select is(public.pgtap_refusal(public.pgtap_edit_split(public.pgtap_run_id('e000
 select is(public.pgtap_refusal(public.pgtap_edit_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000a'),
 	jsonb_build_array(public.pgtap_part('Cash', 54000), public.pgtap_part('e-Transfer', 0)), public.pgtap_period_end())),
 	'split_part_not_positive', 'Edit payout refuses a $0 part');
+select is(public.pgtap_refusal(public.pgtap_edit_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000a'),
+	'[{"method": "Cash", "amount_cents": 20000}, {"method": "e-Transfer", "amount_cents": 9223372036854775808}]'::jsonb,
+	public.pgtap_period_end())),
+	'split_part_not_positive', 'Edit payout refuses a part past the bigint range, not a numeric overflow');
+select is(public.pgtap_refusal(public.pgtap_edit_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000a'),
+	'[{"method": "Cash", "amount_cents": 20000}, {"method": "e-Transfer", "amount_cents": 9223372036854775807}]'::jsonb,
+	public.pgtap_period_end())),
+	'split_sum_mismatch', 'Edit payout lets a part at the bigint maximum past the amount check and refuses the sum');
 select is(public.pgtap_refusal(public.pgtap_edit_split(public.pgtap_run_id('e0000000-0000-4000-8000-00000000000a'),
 	jsonb_build_array(public.pgtap_part('Cash', 20000), public.pgtap_part(' cash', 34000)), public.pgtap_period_end())),
 	'split_duplicate_method', 'Edit payout refuses a repeated method');
