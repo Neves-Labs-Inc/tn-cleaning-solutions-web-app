@@ -95,6 +95,7 @@ const SCHEDULED_DATE_ERROR_ID = 'scheduled_date-error'
 const RECURRENCE_END_DATE_ERROR_ID = 'recurrence_end_date-error'
 const RECURRENCE_INTERVAL_COUNT_ERROR_ID = 'recurrence_interval_count-error'
 const RECURRENCE_INTERVAL_UNIT_ERROR_ID = 'recurrence_interval_unit-error'
+const RECURRENCE_MAX_OCCURRENCES_HINT_ID = 'recurrence_max_occurrences-hint'
 // An archived employee drops out of the employee list but can still hold clocked time here.
 const REMOVED_EMPLOYEE_NAME = 'A removed employee'
 const RECURRENCE_HEADING_ID = 'recurrence-settings-heading'
@@ -627,8 +628,13 @@ export function AppointmentForm({
                   type="number"
                   min="1"
                   step="1"
+                  inputMode="numeric"
+                  aria-describedby={RECURRENCE_MAX_OCCURRENCES_HINT_ID}
                   placeholder="Optional"
                 />
+                <FieldDescription id={RECURRENCE_MAX_OCCURRENCES_HINT_ID} className="text-sm">
+                  Counts every visit in the Series
+                </FieldDescription>
               </Field>
               </div>
             ) : null}
@@ -709,9 +715,14 @@ export function AppointmentForm({
                   type="number"
                   min="1"
                   step="1"
+                  inputMode="numeric"
+                  aria-describedby={RECURRENCE_MAX_OCCURRENCES_HINT_ID}
                   defaultValue={recurrenceSeries.max_occurrences ?? ''}
                   placeholder="Optional"
                 />
+                <FieldDescription id={RECURRENCE_MAX_OCCURRENCES_HINT_ID} className="text-sm">
+                  Counts every visit in the Series
+                </FieldDescription>
               </Field>
               </div>
             ) : null}

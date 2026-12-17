@@ -25,7 +25,7 @@ import {
   type AppointmentStatus,
 } from '@/lib/appointments/lifecycle'
 import { completeAppointments } from '@/lib/appointments/needs-completion'
-import { followingRecurrenceDates, generatedThrough, recurrenceDates } from '@/lib/appointments/recurrence'
+import { generatedThrough, recurrenceDates, regeneratedSeriesDates } from '@/lib/appointments/recurrence'
 import { revalidateBillingPages } from '@/lib/invoices/revalidate'
 import { getBusinessDate } from '@/lib/schedule/business-time'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -650,13 +650,26 @@ export async function updateAppointment(
 
         const preservedDates = preservedSeriesDates(cleanupPlan, laterAppointments ?? [], deletedIds)
 
+        // Max occurrences counts the whole Series: earlier visits, the edited one and kept later ones.
+        const { count: existingCount, error: existingCountError } = await adminClient
+          .from('appointments')
+          .select('id', { count: 'exact', head: true })
+          .eq('recurrence_series_id', recurrenceSeriesId)
+          .eq('is_archived', false)
+
+        if (existingCountError) {
+          return { success: false, error: toAppointmentErrorMessage(existingCountError, 'updateAppointment') }
+        }
+
         // The cadence restarts from the edited visit's saved date; that visit itself already exists.
-        const regeneratedDates = followingRecurrenceDates({
+        const regeneratedDates = regeneratedSeriesDates({
           anchorDate: appointment.scheduled_date,
           interval,
           endDate: parsedRecurrence.data.recurrence_end_date,
           maxOccurrences: parsedRecurrence.data.recurrence_max_occurrences,
-        }).filter((scheduledDate) => !preservedDates.has(scheduledDate))
+          existingCount: existingCount ?? 0,
+          preservedDates,
+        })
 
         if (regeneratedDates.length > 0) {
           const appointmentInserts: TablesInsert<'appointments'>[] = regeneratedDates.map((scheduledDate) => ({
