@@ -7,6 +7,7 @@ import {
   toAppointmentErrorMessage,
   type DatabaseLikeError,
 } from "@/lib/appointments/errors";
+import { DELETE_REVALIDATED_PATHS } from "@/lib/appointments/delete-revalidation";
 import { cancelInScope } from "@/lib/appointments/scope-cancel";
 import { deleteInScope, previewScope } from "@/lib/appointments/scope-changes";
 import { revalidateBillingPages } from "@/lib/invoices/revalidate";
@@ -49,8 +50,6 @@ export type CancelAppointmentsResult =
   | { success: false; error: string };
 
 const APPOINTMENTS_PATH = "/solutions/appointments";
-// A deleted visit's clocks leave the admin and Cleaner time sheets.
-const TIME_SHEET_PATHS = ["/solutions/time-tracking", "/solutions/time-sheets"];
 
 const SCOPES: readonly AppointmentScope[] = ["occurrence", "future", "series"];
 const ACTIONS: readonly ScopeAction[] = ["cancel", "delete"];
@@ -129,17 +128,12 @@ export async function previewAppointmentScope(
   return result;
 }
 
-// Ids come back from the database, never free text.
-function revalidateDeleted(deletedIds: string[]): void {
-  revalidatePath(APPOINTMENTS_PATH);
-  for (const id of deletedIds) {
-    revalidatePath(`${APPOINTMENTS_PATH}/${id}`);
+function revalidateDeleted(): void {
+  for (const path of DELETE_REVALIDATED_PATHS) {
+    revalidatePath(path);
   }
   // Unbilled appointments change the client's Unbilled list too, so no invoice is needed.
   revalidateBillingPages();
-  for (const path of TIME_SHEET_PATHS) {
-    revalidatePath(path);
-  }
 }
 
 // Permanently deletes the visits in scope; the ones on a paid invoice are skipped.
@@ -167,7 +161,7 @@ export async function deleteAppointments(
     });
     if (deleted.error === null) {
       const { deletedIds, skipped, chosenDeleted } = deleted.value;
-      revalidateDeleted(deletedIds);
+      revalidateDeleted();
       result = {
         success: true,
         data: {

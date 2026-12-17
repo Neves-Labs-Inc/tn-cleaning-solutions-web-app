@@ -256,7 +256,8 @@ export default function AppointmentLifecycleActions({
   // Navigating inside the form action lost the race: the action's own revalidation of this page
   // landed after the push and put the deleted page's 404 back. After the action commits, it sticks.
   useEffect(() => {
-    if (isChosenDeleted) router.push(APPOINTMENTS_LIST_PATH)
+    // Replace, so Back skips the deleted visit's 404.
+    if (isChosenDeleted) router.replace(APPOINTMENTS_LIST_PATH)
   }, [isChosenDeleted, router])
 
   const lifecycle = { status, manually_completed: manuallyCompleted }
