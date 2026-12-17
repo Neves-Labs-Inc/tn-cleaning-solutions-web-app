@@ -3,8 +3,8 @@
 -- Starts from a clean slate so the expected counts are known literals, whatever the local
 -- database already holds: the TRUNCATE below is rolled back with everything else.
 
-truncate public.appointments, public.recurrence_series, public.appointment_employees,
-	public.invoice_appointments, public.invoices, public.clock_corrections,
+truncate public.appointments, public.recurrence_series, public.recurrence_series_employees,
+	public.appointment_employees, public.invoice_appointments, public.invoices, public.clock_corrections,
 	public.odd_duration_acknowledgements, public.invoice_number_counters, public.jobs,
 	public.client_job_pricing, public.clients, public.client_locations, public.employees,
 	public.payment_methods, public.pay_rates, public.pay_runs, public.pay_run_lines,
@@ -58,6 +58,11 @@ from (values
 	   "client_id": "c7000000-0000-4000-8000-000000000002", "job_id": "b7000000-0000-4000-8000-000000000003"}'::jsonb)
 ) as fixture (series),
 	jsonb_populate_record(null::public.recurrence_series, fixture.series) as series_row;
+
+-- 2 default crew rows, both on the first Series.
+insert into public.recurrence_series_employees (series_id, employee_id) values
+	('57000000-0000-4000-8000-000000000001', 'e7000000-0000-4000-8000-00000000000a'),
+	('57000000-0000-4000-8000-000000000001', 'e7000000-0000-4000-8000-00000000000b');
 
 -- 7 appointments: every status, manually completed, archived, and one on an archived job.
 insert into public.appointments

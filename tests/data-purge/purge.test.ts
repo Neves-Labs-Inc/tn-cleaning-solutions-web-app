@@ -151,6 +151,7 @@ function readAssertions(output: string): Record<string, string> {
 const FIXTURE_COUNTS_BEFORE = {
   appointments: 7,
   recurrence_series: 2,
+  recurrence_series_employees: 2,
   appointment_employees: 3,
   invoice_appointments: 4,
   invoices: 6,
@@ -174,6 +175,7 @@ const FIXTURE_COUNTS_BEFORE = {
 const FIXTURE_COUNTS_AFTER = {
   appointments: 0,
   recurrence_series: 0,
+  recurrence_series_employees: 0,
   appointment_employees: 0,
   invoice_appointments: 0,
   invoices: 0,
@@ -197,6 +199,7 @@ const FIXTURE_COUNTS_AFTER = {
 const PURGED_TABLES = [
   "appointments",
   "recurrence_series",
+  "recurrence_series_employees",
   "appointment_employees",
   "invoice_appointments",
   "invoices",
@@ -357,7 +360,7 @@ rollback;
         "client_locations:2,clients:2,clock_corrections:1,employees:2," +
         "invoice_appointments:4,invoice_number_counters:1,invoices:6,jobs:4," +
         "odd_duration_acknowledgements:1,pay_adjustments:1,pay_rates:1,pay_run_lines:2," +
-        "pay_runs:2,payment_methods:2,recurrence_series:2",
+        "pay_runs:2,payment_methods:2,recurrence_series:2,recurrence_series_employees:2",
     );
     assert.equal(assertions.counts_after, assertions.counts_before);
     assert.equal(assertions.kept_after, assertions.kept_before);
@@ -391,7 +394,7 @@ for (const confirmArgs of [
       assert.doesNotMatch(run.stdout, /COMMITTED/);
       const [after] = readCountTables(run.stdout, "AFTER");
       const removedAfter = after.filter((row) => row.action === "remove");
-      assert.equal(removedAfter.length, 13);
+      assert.equal(removedAfter.length, 14);
       assert.ok(removedAfter.every((row) => row.rows === 0));
 
       const countsAfter = readAssertions(runSession(countsSql).stdout).counts;
