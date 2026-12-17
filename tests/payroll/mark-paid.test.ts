@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  canAddPart,
   describeMarkPaidTarget,
   getBlockerLink,
   markPaidSubmitLabel,
@@ -543,5 +544,22 @@ describe("splitRefusalMessage", () => {
   it("is null for any other refusal", () => {
     assert.equal(splitRefusalMessage("A Pay run of $0 or less can't be split"), null);
     assert.equal(splitRefusalMessage("Enter the paid date"), null);
+  });
+});
+
+describe("canAddPart", () => {
+  const partsOf = (count: number) =>
+    Array.from({ length: count }, () => ({ method: "Cash", amount: "1.00" }));
+
+  it("allows another part at 19", () => {
+    assert.equal(canAddPart(partsOf(19)), true);
+  });
+
+  it("stops at 20", () => {
+    assert.equal(canAddPart(partsOf(20)), false);
+  });
+
+  it("stays stopped above 20", () => {
+    assert.equal(canAddPart(partsOf(21)), false);
   });
 });
