@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 
 import { revalidateBillingPages } from '@/lib/invoices/revalidate'
 import { messageFor, type LedgerErrorCode } from '@/lib/invoices/errors'
-import { readOptionalDate } from '@/lib/invoices/form-input'
+import { readOptionalDate, readText } from '@/lib/invoices/form-input'
 import {
   InvoiceLedger,
   type DraftInput,
@@ -59,9 +59,9 @@ async function requireAdmin(): Promise<{ ledger: InvoiceLedger } | { refusal: Re
 // A bad date is the exception: it gets its own code so the form can show it under the field, which is
 // why payment and draftDetails hand back the refusal itself. invalid_input wins when both apply.
 
+// Line breaks count once (see countTextLength), so a note at the cap typed with Enter still saves.
 function text(formData: FormData, name: string, maxLength: number): string | undefined {
-  const value = String(formData.get(name) ?? '').trim()
-  return value.length <= maxLength ? value : undefined
+  return readText(formData, name, maxLength)
 }
 
 function optionalText(formData: FormData, name: string, maxLength: number): string | null | undefined {

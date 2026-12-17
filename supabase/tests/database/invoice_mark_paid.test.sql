@@ -1,4 +1,5 @@
--- Mark paid (invoice_mark_paid, 20261011160000; Internal note 20261014220000), called as the admin.
+-- Mark paid (invoice_mark_paid, 20261011160000; Internal note 20261014220000, capped at 2000
+-- characters by 20261219150000), called as the admin.
 --
 -- Asserts the refusal code (DETAIL) of every refusal and their order, the rows a Mark paid leaves
 -- (the new paid invoice, its lines, the drafts it pulls appointments off, payment_methods) and
@@ -11,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(52);
+select plan(56);
 
 
 -- Fixtures (as postgres, so RLS is bypassed) ---------------------------------------------------
@@ -89,6 +90,28 @@ create function public.pgtap_mark_paid_call(variadic numbers int[]) returns text
 			'billed_amount_cents', 5000))
 		from unnest(numbers) n),
 		'Cash');
+$$;
+
+-- Marks one visit (dNN) paid as the admin with the given Internal note; returns the stored note.
+create function public.pgtap_mark_paid_note(visit int, note text) returns text
+	language plpgsql
+	as $$
+declare
+	result jsonb;
+	stored_note text;
+begin
+	set local role authenticated;
+	set local request.jwt.claims = '{"sub": "a6100000-0000-4000-8000-000000000001", "role": "authenticated", "app_metadata": {"role": "admin"}}';
+	result := public.invoice_mark_paid('c6100000-0000-4000-8000-000000000001',
+		jsonb_build_array(jsonb_build_object(
+			'appointment_id', 'd6100000-0000-4000-8000-0000000000' || lpad(visit::text, 2, '0'),
+			'billed_amount_cents', 5000)),
+		null, 'Cash', null, note);
+	reset role;
+
+	select internal_note into stored_note from public.invoices where id = (result ->> 'invoice_id')::uuid;
+	return stored_note;
+end;
 $$;
 
 create function public.pgtap_mark_paid_today() returns date
@@ -383,6 +406,22 @@ select is(public.invoice_issue('16000000-0000-4000-8000-000000000006',
 	'INV-005-SMI' || public.pgtap_mark_paid_year(), 'the next ordinary issue continues the shared count');
 
 reset role;
+
+
+-- Internal note cap: 2000 characters, CRLF counted once ------------------------------------------
+
+select is(public.pgtap_mark_paid_note(14, repeat('a', 2000)), repeat('a', 2000), 'a 2000-character Internal note is accepted');
+
+select throws_ok($$ select public.pgtap_mark_paid_note(15, repeat('b', 2001)) $$,
+	'23514', null, 'a 2001-character Internal note is refused by the check constraint');
+
+select is((select count(*)::int from public.invoice_appointments where appointment_id = 'd6100000-0000-4000-8000-000000000015'),
+	0, 'the refused Mark paid creates no invoice and claims no visit');
+
+-- 998 + CRLF + 998 + CRLF + 2 is 2000 counted characters, 2002 raw.
+select is(public.pgtap_mark_paid_note(16, repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef'),
+	repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef',
+	'an Internal note of 2000 characters counting each CRLF once is accepted and stored as sent');
 
 
 -- The SECURITY DEFINER contract ------------------------------------------------------------------

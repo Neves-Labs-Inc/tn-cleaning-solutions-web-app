@@ -1,4 +1,5 @@
--- invoices.internal_note and invoice_set_internal_note (20261014200500), called as each role.
+-- invoices.internal_note and invoice_set_internal_note (20261014200500), called as each role, and
+-- the 2000-character cap (20261219150000).
 --
 -- Asserts the stored note, the columns it must leave alone and the refusal code (DETAIL) of each
 -- refusal, never how the function is written.
@@ -9,7 +10,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(32);
 
 
 -- Fixtures (as postgres, so RLS is bypassed) ---------------------------------------------------
@@ -158,6 +159,58 @@ select results_eq($$
 $$, $$
 	values ('d7000000-0000-4000-8000-000000000001'::uuid, 9000, 4500, 120, false, null::timestamptz)
 $$, 'setting the note leaves the invoice''s lines alone');
+
+
+-- 2000-character cap (CRLF counted once) --------------------------------------------------------
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "a7000000-0000-4000-8000-000000000001", "role": "authenticated", "app_metadata": {"role": "admin"}}';
+
+select lives_ok($$ select public.invoice_set_internal_note('17000000-0000-4000-8000-000000000001', repeat('a', 2000)) $$,
+	'a 2000-character note is accepted');
+select is(public.pgtap_note('17000000-0000-4000-8000-000000000001'), repeat('a', 2000), 'the 2000-character note is stored');
+
+select throws_ok($$ select public.invoice_set_internal_note('17000000-0000-4000-8000-000000000001', repeat('b', 2001)) $$,
+	'23514', null, 'a 2001-character note is refused by the check constraint');
+select is(public.pgtap_note('17000000-0000-4000-8000-000000000001'), repeat('a', 2000), 'a refused note leaves the old one in place');
+
+-- 998 + CRLF + 998 + CRLF + 2 is 2000 counted characters, 2002 raw.
+select lives_ok($$ select public.invoice_set_internal_note('17000000-0000-4000-8000-000000000001',
+	repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef') $$,
+	'a note of 2000 characters counting each CRLF once is accepted');
+select is(public.pgtap_note('17000000-0000-4000-8000-000000000001'),
+	repeat('c', 998) || E'\r\n' || repeat('d', 998) || E'\r\n' || 'ef', 'the CRLF note is stored as sent, not rewritten');
+
+select lives_ok($$ select public.invoice_set_internal_note('17000000-0000-4000-8000-000000000001', '  ' || repeat('g', 2000) || E' \r\n') $$,
+	'the cap applies to the trimmed note');
+
+reset role;
+
+select is((select convalidated from pg_constraint
+	where conrelid = 'public.invoices'::regclass and conname = 'invoices_internal_note_length_check'),
+	true, 'invoices_internal_note_length_check is present and validated');
+
+select ok(col_description('public.invoices'::regclass,
+	(select attnum from pg_attribute where attrelid = 'public.invoices'::regclass and attname = 'internal_note')) like '%2000%',
+	'the internal_note column comment states the cap');
+
+
+-- Live data: an over-limit row fails VALIDATE and is never rewritten -----------------------------
+
+alter table public.invoices drop constraint invoices_internal_note_length_check;
+update public.invoices set internal_note = repeat('h', 2000) || E'\r\n' || 'over'
+where id = '17000000-0000-4000-8000-000000000002';
+
+select lives_ok($$
+	alter table public.invoices add constraint invoices_internal_note_length_check
+	check (internal_note is null or char_length(replace(internal_note, E'\r\n', E'\n')) <= 2000) not valid
+$$, 'the constraint is added NOT VALID over a row past the cap');
+
+select throws_ok($$ alter table public.invoices validate constraint invoices_internal_note_length_check $$,
+	'23514', null, 'VALIDATE fails on the row past the cap');
+
+select is(public.pgtap_note('17000000-0000-4000-8000-000000000002'), repeat('h', 2000) || E'\r\n' || 'over',
+	'the over-limit note is left byte-for-byte as it was');
 
 
 select * from finish();
