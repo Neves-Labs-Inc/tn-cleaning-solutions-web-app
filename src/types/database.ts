@@ -274,6 +274,11 @@ export type Database = {
           created_at: string
           updated_at: string
           is_archived: boolean
+          anchor_date: string | null
+          generated_through: string | null
+          default_start_time: string | null
+          default_end_time: string | null
+          default_notes: string | null
         }
         Insert: {
           id?: string
@@ -289,6 +294,11 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_archived?: boolean
+          anchor_date?: string | null
+          generated_through?: string | null
+          default_start_time?: string | null
+          default_end_time?: string | null
+          default_notes?: string | null
         }
         Update: {
           id?: string
@@ -304,6 +314,11 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_archived?: boolean
+          anchor_date?: string | null
+          generated_through?: string | null
+          default_start_time?: string | null
+          default_end_time?: string | null
+          default_notes?: string | null
         }
         Relationships: [
           {
@@ -325,6 +340,39 @@ export type Database = {
             columns: ['location_id']
             isOneToOne: false
             referencedRelation: 'client_locations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      recurrence_series_employees: {
+        Row: {
+          series_id: string
+          employee_id: string
+          created_at: string | null
+        }
+        Insert: {
+          series_id: string
+          employee_id: string
+          created_at?: string | null
+        }
+        Update: {
+          series_id?: string
+          employee_id?: string
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'recurrence_series_employees_series_id_fkey'
+            columns: ['series_id']
+            isOneToOne: false
+            referencedRelation: 'recurrence_series'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'recurrence_series_employees_employee_id_fkey'
+            columns: ['employee_id']
+            isOneToOne: false
+            referencedRelation: 'employees'
             referencedColumns: ['id']
           },
         ]

@@ -69,7 +69,7 @@ function occurrenceAt(anchor: Date, interval: Interval, index: number): Date {
   return date;
 }
 
-type RecurrenceInput = {
+export type RecurrenceInput = {
   anchorDate: string;
   interval: Interval;
   endDate: string | null;
@@ -102,6 +102,13 @@ export function recurrenceDates(input: RecurrenceInput): string[] {
 // The dates after the anchor, for a "This and following" edit where the anchor visit already exists.
 export function followingRecurrenceDates(input: RecurrenceInput): string[] {
   return generateDates(input, 1);
+}
+
+// The date a fill from the anchor reaches, stored as a Series' generated_through. Never before the anchor.
+export function generatedThrough(input: RecurrenceInput): string {
+  const dates = generateDates(input, 0);
+  const last = dates[dates.length - 1] ?? input.anchorDate;
+  return last > input.anchorDate ? last : input.anchorDate;
 }
 
 export function intervalLabel(interval: Interval): string {

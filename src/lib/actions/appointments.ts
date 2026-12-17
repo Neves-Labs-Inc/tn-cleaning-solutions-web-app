@@ -25,7 +25,7 @@ import {
   type AppointmentStatus,
 } from '@/lib/appointments/lifecycle'
 import { completeAppointments } from '@/lib/appointments/needs-completion'
-import { followingRecurrenceDates, recurrenceDates } from '@/lib/appointments/recurrence'
+import { followingRecurrenceDates, generatedThrough, recurrenceDates } from '@/lib/appointments/recurrence'
 import { revalidateBillingPages } from '@/lib/invoices/revalidate'
 import { getBusinessDate } from '@/lib/schedule/business-time'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -110,6 +110,16 @@ export async function createAppointment(
         end_date: parsed.data.recurrence_end_date,
         max_occurrences: parsed.data.recurrence_max_occurrences,
         is_active: true,
+        anchor_date: parsed.data.scheduled_date,
+        generated_through: generatedThrough({
+          anchorDate: parsed.data.scheduled_date,
+          interval,
+          endDate: parsed.data.recurrence_end_date,
+          maxOccurrences: parsed.data.recurrence_max_occurrences,
+        }),
+        default_start_time: parsed.data.scheduled_start_time,
+        default_end_time: parsed.data.scheduled_end_time,
+        default_notes: parsed.data.notes,
       }
 
       const { data: recurrenceSeries, error: recurrenceError } = await adminClient
@@ -120,6 +130,21 @@ export async function createAppointment(
 
       if (recurrenceError) {
         return { success: false, error: toAppointmentErrorMessage(recurrenceError, 'createAppointment') }
+      }
+
+      if (parsed.data.employee_ids.length > 0) {
+        const { error: defaultCrewError } = await adminClient
+          .from('recurrence_series_employees')
+          .insert(
+            parsed.data.employee_ids.map((employeeId) => ({
+              series_id: recurrenceSeries.id,
+              employee_id: employeeId,
+            }))
+          )
+
+        if (defaultCrewError) {
+          return { success: false, error: toAppointmentErrorMessage(defaultCrewError, 'createAppointment') }
+        }
       }
 
       const seriesDates = recurrenceDates({
@@ -528,12 +553,50 @@ export async function updateAppointment(
             interval_count: interval.count,
             end_date: parsedRecurrence.data.recurrence_end_date,
             max_occurrences: parsedRecurrence.data.recurrence_max_occurrences,
+            // The edit becomes the Series' new defaults and cadence, from the visit's saved values.
+            anchor_date: appointment.scheduled_date,
+            generated_through: generatedThrough({
+              anchorDate: appointment.scheduled_date,
+              interval,
+              endDate: parsedRecurrence.data.recurrence_end_date,
+              maxOccurrences: parsedRecurrence.data.recurrence_max_occurrences,
+            }),
+            client_id: appointment.client_id,
+            job_id: appointment.job_id,
+            location_id: appointment.location_id,
+            default_start_time: appointment.scheduled_start_time,
+            default_end_time: appointment.scheduled_end_time,
+            default_notes: appointment.notes,
           })
           .eq('id', recurrenceSeriesId)
           .eq('is_archived', false)
 
         if (recurrenceUpdateError) {
           return { success: false, error: toAppointmentErrorMessage(recurrenceUpdateError, 'updateAppointment') }
+        }
+
+        const { error: clearDefaultCrewError } = await adminClient
+          .from('recurrence_series_employees')
+          .delete()
+          .eq('series_id', recurrenceSeriesId)
+
+        if (clearDefaultCrewError) {
+          return { success: false, error: toAppointmentErrorMessage(clearDefaultCrewError, 'updateAppointment') }
+        }
+
+        if (parsed.data.employee_ids.length > 0) {
+          const { error: defaultCrewError } = await adminClient
+            .from('recurrence_series_employees')
+            .insert(
+              parsed.data.employee_ids.map((employeeId) => ({
+                series_id: recurrenceSeriesId,
+                employee_id: employeeId,
+              }))
+            )
+
+          if (defaultCrewError) {
+            return { success: false, error: toAppointmentErrorMessage(defaultCrewError, 'updateAppointment') }
+          }
         }
 
         // Every later appointment, Protected or not, with every invoice line (released or

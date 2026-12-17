@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   INTERVAL_CAPS,
   followingRecurrenceDates,
+  generatedThrough,
   intervalLabel,
   recurrenceDates,
   type Interval,
@@ -285,5 +286,67 @@ describe("intervalLabel", () => {
 describe("INTERVAL_CAPS", () => {
   it("caps each unit at a year's worth or two years of months", () => {
     assert.deepEqual(INTERVAL_CAPS, { day: 365, week: 52, month: 24 });
+  });
+});
+
+describe("generatedThrough", () => {
+  it("is the last date of the 6-month horizon for an open-ended weekly rule", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: null,
+        maxOccurrences: null,
+      }),
+      "2026-06-29",
+    );
+  });
+
+  it("keeps the clamped month-end for a monthly rule from Jan 31", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-31",
+        interval: { unit: "month", count: 1 },
+        endDate: null,
+        maxOccurrences: null,
+      }),
+      "2026-07-31",
+    );
+  });
+
+  it("stops at the last occurrence on or before the end date", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: "2026-01-20",
+        maxOccurrences: null,
+      }),
+      "2026-01-19",
+    );
+  });
+
+  it("stops at the max-th occurrence", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: null,
+        maxOccurrences: 3,
+      }),
+      "2026-01-19",
+    );
+  });
+
+  it("falls back to the anchor when the rule produces nothing", () => {
+    assert.equal(
+      generatedThrough({
+        anchorDate: "2026-01-05",
+        interval: { unit: "week", count: 1 },
+        endDate: "2026-01-01",
+        maxOccurrences: null,
+      }),
+      "2026-01-05",
+    );
   });
 });
