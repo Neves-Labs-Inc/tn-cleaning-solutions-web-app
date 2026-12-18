@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { addDays, format } from 'date-fns'
-import { AlertCircle, AlertTriangle, CalendarX2, FileText, Wallet } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CalendarX2, CheckCircle2, ChevronRight, FileText, Wallet } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/server'
 import { toBusinessWallClock } from '@/lib/schedule'
@@ -11,14 +11,19 @@ import {
     todayAppointmentBadge,
     relationName,
     relationLocation,
+    quietClientMeta,
+    QUIET_THRESHOLD_DAYS,
 } from '@/lib/helpers/dashboard'
 import type {
+    QuietClientRow,
     TodayAppointmentRow,
     UpcomingAppointmentRow
 } from '@/lib/helpers/dashboard'
 import { countUnbilledVisits, getReceivablesTotals } from '@/lib/invoices/queries'
 import type { ReceivablesTotals } from '@/lib/invoices/view'
 import { formatCents } from '@/lib/pricing/money'
+import { Card, CardAction, CardHeader, CardTitle } from '@/components/ui/card'
+import { Empty, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import StatusBadge from '@/components/ui/status-badge'
 import StatTile from '@/components/ui/stat-tile'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -40,6 +45,30 @@ async function loadReceivablesSummary(db: Db): Promise<ReceivablesSummary | null
         return { totals, unbilledCount }
     } catch (error) {
         console.error('Dashboard receivables failed to load', error)
+        return null
+    }
+}
+
+const QUIET_CLIENT_LIMIT = 5
+const QUIET_CLIENTS_PATH = `/solutions/clients?quiet=${QUIET_THRESHOLD_DAYS}`
+
+// A failed read returns null so the card shows an error; the rest of the dashboard still loads.
+async function loadQuietClients(db: Db): Promise<QuietClientRow[] | null> {
+    try {
+        const { data, error } = await db
+            .from('client_last_visits')
+            .select('client_id, name, last_visit_date, days_quiet')
+            .eq('is_active', true)
+            .eq('is_archived', false)
+            .gte('days_quiet', QUIET_THRESHOLD_DAYS)
+            .order('days_quiet', { ascending: false })
+            .order('name', { ascending: true })
+            .limit(QUIET_CLIENT_LIMIT)
+        if (error) throw error
+        // The gte filter drops null days_quiet rows, so the cast only narrows the generated type.
+        return data as QuietClientRow[]
+    } catch (error) {
+        console.error('Dashboard quiet clients failed to load', error)
         return null
     }
 }
@@ -68,6 +97,7 @@ export default async function DashboardPage() {
         upcomingAppointmentsResult,
         receivables,
         payrollBannerLines,
+        quietClients,
     ] = await Promise.all([
         supabase
             .from('appointments')
@@ -96,6 +126,7 @@ export default async function DashboardPage() {
 
         loadReceivablesSummary(supabase),
         loadPayrollBanner(supabase),
+        loadQuietClients(supabase),
     ])
 
     const loadError = todayAppointmentsResult.error ?? upcomingAppointmentsResult.error
@@ -252,6 +283,69 @@ export default async function DashboardPage() {
                         ))
                     )}
                 </div>
+            </section>
+
+            <section aria-labelledby="going-quiet-title" className="animate-in fade-in-0 duration-slow">
+                <Card className="gap-0 py-0 text-sm shadow-sm">
+                    {/* Flex, not CardHeader's grid: its [.border-b]:pb-4 would squeeze the 56px header off-centre. */}
+                    <CardHeader className="flex h-14 items-center justify-between border-b border-border px-4 py-0 [.border-b]:pb-0">
+                        <CardTitle>
+                            <h2 id="going-quiet-title" className="text-base font-semibold text-foreground">Going quiet</h2>
+                        </CardTitle>
+                        <CardAction className="self-center">
+                            <Link
+                                href={QUIET_CLIENTS_PATH}
+                                className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary transition-colors duration-fast active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 md:hover:text-primary/80"
+                            >
+                                View all
+                            </Link>
+                        </CardAction>
+                    </CardHeader>
+
+                    {quietClients === null ? (
+                        <div className="space-y-3 px-4 py-4">
+                            <Alert variant="destructive">
+                                <AlertCircle aria-hidden="true" />
+                                <AlertTitle>Couldn&apos;t load quiet clients</AlertTitle>
+                                <AlertDescription>Check your connection and try again.</AlertDescription>
+                            </Alert>
+                            <Link
+                                href="/solutions/dashboard"
+                                className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 active:bg-muted active:scale-[0.98]')}
+                            >
+                                Try again
+                            </Link>
+                        </div>
+                    ) : quietClients.length === 0 ? (
+                        <Empty className="py-8">
+                            <EmptyMedia variant="icon">
+                                <CheckCircle2 className="size-5 text-muted-foreground" aria-hidden="true" />
+                            </EmptyMedia>
+                            <EmptyTitle className="text-sm text-muted-foreground">No clients quiet for {QUIET_THRESHOLD_DAYS}+ days.</EmptyTitle>
+                        </Empty>
+                    ) : (
+                        <ul className="divide-y divide-border">
+                            {quietClients.map((client, index) => (
+                                <li key={client.client_id}>
+                                    <Link
+                                        href={`/solutions/clients/${client.client_id}`}
+                                        style={{ animationDelay: `${index * 40}ms` }}
+                                        className="group flex min-h-16 cursor-pointer items-center justify-between gap-3 px-4 py-3 transition-[background-color,box-shadow] [transition-duration:var(--duration-fast)] animate-in fade-in-0 slide-in-from-bottom-1 duration-base active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 md:hover:ring-1 md:hover:ring-inset md:hover:ring-foreground/20"
+                                    >
+                                        <div className="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-4">
+                                            <p className="break-words text-sm font-semibold text-foreground md:min-w-0">{client.name}</p>
+                                            <p className="text-sm text-muted-foreground md:shrink-0">{quietClientMeta(client)}</p>
+                                        </div>
+                                        <ChevronRight
+                                            className="size-4 shrink-0 text-muted-foreground transition-transform duration-fast md:group-hover:translate-x-0.5"
+                                            aria-hidden="true"
+                                        />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
             </section>
         </div>
     )

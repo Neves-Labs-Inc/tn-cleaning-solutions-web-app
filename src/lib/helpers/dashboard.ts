@@ -130,3 +130,20 @@ export function assignedEmployeeNames(row: TodayAppointmentRow): string {
 
     return names.join(', ')
 }
+
+// A client with no visit for this many days shows on the dashboard's "Going quiet" card.
+export const QUIET_THRESHOLD_DAYS = 30
+
+export type QuietClientRow = {
+    client_id: string
+    name: string
+    last_visit_date: string | null
+    days_quiet: number
+}
+
+// The card's secondary line. days_quiet is at least the threshold, so "days" is always plural.
+export function quietClientMeta(row: Pick<QuietClientRow, 'last_visit_date' | 'days_quiet'>): string {
+    if (!row.last_visit_date) return `No visits yet · ${row.days_quiet} days`
+
+    return `Last visit ${formatDateLabel(row.last_visit_date)} · ${row.days_quiet} days`
+}
