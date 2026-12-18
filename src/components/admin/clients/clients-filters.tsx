@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/native-select";
 import type { SortDirection } from "@/lib/admin/list-query";
 import type {
+  ClientQuietFilter,
   ClientSortKey,
   ClientStatusFilter,
   ClientsQuery,
@@ -26,6 +27,13 @@ const STATUS_OPTIONS: Array<{ value: ClientStatusFilter; label: string }> = [
   { value: "all", label: "All clients" },
 ];
 
+const QUIET_OPTIONS: Array<{ value: ClientQuietFilter; label: string }> = [
+  { value: "any", label: "Any last visit" },
+  { value: "30", label: "30+ days" },
+  { value: "60", label: "60+ days" },
+  { value: "90", label: "90+ days" },
+];
+
 type SortOption = {
   sort: ClientSortKey;
   direction: SortDirection;
@@ -40,6 +48,8 @@ const SORT_OPTIONS: SortOption[] = [
   { sort: "owed", direction: "asc", label: "Least owed" },
   { sort: "locations", direction: "desc", label: "Most locations" },
   { sort: "locations", direction: "asc", label: "Fewest locations" },
+  { sort: "quiet", direction: "desc", label: "Longest quiet" },
+  { sort: "quiet", direction: "asc", label: "Least quiet" },
 ];
 
 // One select carries both the column and its direction.
@@ -62,6 +72,13 @@ export default function ClientsFilters({
     onChange({ status: option.value });
   }
 
+  function handleQuietChange(value: string): void {
+    const option = QUIET_OPTIONS.find((quiet) => quiet.value === value);
+    if (!option) return;
+
+    onChange({ quiet: option.value });
+  }
+
   function handleSortChange(value: string): void {
     const option = SORT_OPTIONS.find((sort) => sortValue(sort) === value);
     if (!option) return;
@@ -70,7 +87,7 @@ export default function ClientsFilters({
   }
 
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_10rem_12rem] md:items-center xl:grid-cols-[minmax(0,1fr)_12rem]">
+    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_10rem_10rem_12rem] md:items-center xl:grid-cols-[minmax(0,1fr)_10rem_10rem]">
       <ListSearch
         value={query.query}
         onChange={onSearch}
@@ -87,6 +104,18 @@ export default function ClientsFilters({
           onChange={(event) => handleStatusChange(event.target.value)}
         >
           {STATUS_OPTIONS.map((option) => (
+            <NativeSelectOption key={option.value} value={option.value}>
+              {option.label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Last visit"
+          className="order-3 col-span-2 w-full md:order-none md:col-span-1"
+          value={query.quiet}
+          onChange={(event) => handleQuietChange(event.target.value)}
+        >
+          {QUIET_OPTIONS.map((option) => (
             <NativeSelectOption key={option.value} value={option.value}>
               {option.label}
             </NativeSelectOption>

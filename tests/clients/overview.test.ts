@@ -15,6 +15,7 @@ import {
 const DEFAULT: ClientsQuery = {
   query: "",
   status: "active",
+  quiet: "any",
   sort: "name",
   direction: "asc",
 };
@@ -27,6 +28,7 @@ test("every param is read into the query", () => {
   const query = parseClientsQuery({
     q: " maple ",
     status: "archived",
+    quiet: "60",
     sort: "owed",
     dir: "asc",
   });
@@ -34,6 +36,7 @@ test("every param is read into the query", () => {
   assert.deepEqual(query, {
     query: "maple",
     status: "archived",
+    quiet: "60",
     sort: "owed",
     direction: "asc",
   });
@@ -49,6 +52,7 @@ test("unknown or repeated values fall back to the defaults", () => {
   const query = parseClientsQuery({
     q: ["a", "b"],
     status: "deleted",
+    quiet: "45",
     sort: ["owed", "name"],
     dir: "sideways",
   });
@@ -64,19 +68,32 @@ test("a non-default query serialises without its defaults", () => {
   const params = clientsQueryToSearchParams({
     query: "maple",
     status: "all",
+    quiet: "30",
     sort: "owed",
     direction: "desc",
   });
 
-  assert.equal(params.toString(), "q=maple&status=all&sort=owed");
+  assert.equal(params.toString(), "q=maple&status=all&quiet=30&sort=owed");
+});
+
+test("Any last visit is left out of the URL, a threshold is kept", () => {
+  assert.equal(clientsQueryToSearchParams(DEFAULT).has("quiet"), false);
+  assert.equal(
+    clientsQueryToSearchParams({ ...DEFAULT, quiet: "90" }).get("quiet"),
+    "90",
+  );
+});
+
+test("a repeated quiet param falls back to Any", () => {
+  assert.equal(parseClientsQuery({ quiet: ["30", "60"] }).quiet, "any");
 });
 
 test("a query round-trips through the URL", () => {
   const queries: ClientsQuery[] = [
     DEFAULT,
-    { query: "lee", status: "inactive", sort: "name", direction: "desc" },
-    { query: "", status: "all", sort: "locations", direction: "asc" },
-    { query: "416", status: "archived", sort: "owed", direction: "desc" },
+    { query: "lee", status: "inactive", quiet: "90", sort: "name", direction: "desc" },
+    { query: "", status: "all", quiet: "30", sort: "locations", direction: "asc" },
+    { query: "416", status: "archived", quiet: "60", sort: "owed", direction: "desc" },
   ];
 
   for (const query of queries) {
@@ -89,6 +106,15 @@ test("the filter is active when a search or a non-default status is set", () => 
   assert.equal(isClientsFilterActive(DEFAULT), false);
   assert.equal(isClientsFilterActive({ ...DEFAULT, query: "lee" }), true);
   assert.equal(isClientsFilterActive({ ...DEFAULT, status: "all" }), true);
+});
+
+test("the filter is active when Last visit isn't Any", () => {
+  assert.equal(isClientsFilterActive({ ...DEFAULT, quiet: "30" }), true);
+});
+
+test("clearing the filters returns to the inactive default", () => {
+  const cleared: ClientsQuery = { ...DEFAULT, quiet: "any" };
+  assert.equal(isClientsFilterActive(cleared), false);
 });
 
 test("sorting alone doesn't count as a filter", () => {
@@ -153,6 +179,9 @@ function client(
     is_archived: false,
     location_count: 0,
     owed_cents: 0,
+    last_visit_date: null,
+    next_visit_date: null,
+    days_quiet: null,
     ...overrides,
   };
 }
@@ -294,4 +323,67 @@ test("clientsInView leaves the caller's rows untouched", () => {
     rows.map((row) => row.name),
     ["B", "A"],
   );
+});
+
+const QUIET = [
+  client("Never", { days_quiet: null }),
+  client("Fresh", { days_quiet: 29 }),
+  client("Edge", { days_quiet: 30 }),
+  client("Sixty", { days_quiet: 60 }),
+  client("Long", { days_quiet: 120 }),
+  client("Gone", { days_quiet: 75, is_active: false }),
+];
+
+test("a quiet threshold is inclusive and drops clients who aren't quiet", () => {
+  assert.deepEqual(namesInView(QUIET, { quiet: "30" }), [
+    "Edge",
+    "Long",
+    "Sixty",
+  ]);
+  assert.deepEqual(namesInView(QUIET, { quiet: "60" }), ["Long", "Sixty"]);
+  assert.deepEqual(namesInView(QUIET, { quiet: "90" }), ["Long"]);
+});
+
+test("Any last visit keeps clients who aren't quiet", () => {
+  assert.equal(namesInView(QUIET, { quiet: "any" }).includes("Never"), true);
+});
+
+test("quiet ANDs with status and search", () => {
+  assert.deepEqual(namesInView(QUIET, { quiet: "60", status: "inactive" }), [
+    "Gone",
+  ]);
+  assert.deepEqual(namesInView(QUIET, { quiet: "30", query: "lo" }), ["Long"]);
+  assert.deepEqual(namesInView(QUIET, { quiet: "90", query: "edge" }), []);
+});
+
+test("Longest quiet sorts high to low with not quiet last, ties by name", () => {
+  const rows = [
+    client("Never"),
+    client("B", { days_quiet: 40 }),
+    client("A", { days_quiet: 40 }),
+    client("Long", { days_quiet: 90 }),
+  ];
+  assert.deepEqual(namesInView(rows, { sort: "quiet", direction: "desc" }), [
+    "Long",
+    "A",
+    "B",
+    "Never",
+  ]);
+});
+
+test("Least quiet puts not quiet first, then low to high", () => {
+  const rows = [
+    client("Long", { days_quiet: 90 }),
+    client("Never"),
+    client("Short", { days_quiet: 31 }),
+  ];
+  assert.deepEqual(namesInView(rows, { sort: "quiet", direction: "asc" }), [
+    "Never",
+    "Short",
+    "Long",
+  ]);
+});
+
+test("the quiet column starts in descending order", () => {
+  assert.equal(parseClientsQuery({ sort: "quiet" }).direction, "desc");
 });

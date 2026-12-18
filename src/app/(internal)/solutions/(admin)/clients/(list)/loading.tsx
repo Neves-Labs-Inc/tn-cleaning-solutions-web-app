@@ -18,15 +18,18 @@ export default function ClientsLoading(): React.ReactNode {
       </div>
 
       <div className="space-y-6">
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_10rem_12rem] md:items-center xl:grid-cols-[minmax(0,1fr)_12rem]">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_10rem_10rem_12rem] md:items-center xl:grid-cols-[minmax(0,1fr)_10rem_10rem]">
           <Skeleton className={CONTROL_HEIGHT} />
           <div className="grid grid-cols-2 gap-2 md:contents">
             <Skeleton className={CONTROL_HEIGHT} />
+            <Skeleton
+              className={`${CONTROL_HEIGHT} order-3 col-span-2 md:order-none md:col-span-1`}
+            />
             <Skeleton className={`${CONTROL_HEIGHT} xl:hidden`} />
           </div>
         </div>
         {/* A card with a contact line: name, email or phone, badge row. */}
-        <ResponsiveListSkeleton cardHeightClassName="h-27" />
+        <ResponsiveListSkeleton cardHeightClassName="h-32" />
       </div>
     </div>
   );
