@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Users } from "lucide-react";
 
 import {
-  CLIENT_COLUMNS,
+  clientColumns,
   renderClientCard,
 } from "@/components/admin/clients/client-columns";
 import ClientsFilters from "@/components/admin/clients/clients-filters";
@@ -38,6 +38,7 @@ type ClientsOverviewListProps = {
   hasClients: boolean;
   query: ClientsQuery;
   isOwedUnavailable: boolean;
+  isLastVisitUnavailable: boolean;
 };
 
 const CLIENTS_PATH = "/solutions/clients";
@@ -72,6 +73,7 @@ export default function ClientsOverviewList({
   hasClients,
   query,
   isOwedUnavailable,
+  isLastVisitUnavailable,
 }: ClientsOverviewListProps): React.ReactNode {
   const navigation = useListNavigation(query, clientsQueryToSearchParams);
   const current = navigation.query;
@@ -85,7 +87,7 @@ export default function ClientsOverviewList({
 
   function handleClear(): void {
     setClearCount((count) => count + 1);
-    navigation.push({ ...current, query: "", status: "active" });
+    navigation.push({ ...current, query: "", status: "active", quiet: "any" });
   }
 
   function handleSort(column: ClientsQuery["sort"]): void {
@@ -96,12 +98,15 @@ export default function ClientsOverviewList({
   }
 
   function renderList(): React.ReactNode {
+    // The quiet filter can't be applied without visits, so no rows at all
+    // beats a wrong list. The banner above already explains it.
+    if (isLastVisitUnavailable && current.quiet !== "any") return null;
     if (!hasClients) return <NoClients />;
     if (rows.length === 0) {
       return (
         <FilteredEmpty
           title="No clients match"
-          description="Try a different search or status."
+          description="Try a different search, status or last visit."
           onClear={handleClear}
         />
       );
@@ -112,8 +117,8 @@ export default function ClientsOverviewList({
         rows={rows}
         getKey={(row) => row.id}
         getHref={(row) => `${CLIENTS_PATH}/${row.id}`}
-        renderCard={renderClientCard}
-        columns={CLIENT_COLUMNS}
+        renderCard={(row) => renderClientCard(row, isLastVisitUnavailable)}
+        columns={clientColumns(isLastVisitUnavailable)}
         sort={{ state: current, onSort: handleSort }}
         toolbar={(size) => (
           <ListCountBar
@@ -143,6 +148,12 @@ export default function ClientsOverviewList({
         <ClientsLoadError
           title="Couldn't load balances"
           description="Clients are fine; Owed shows — until balances load."
+        />
+      ) : null}
+      {isLastVisitUnavailable ? (
+        <ClientsLoadError
+          title="Couldn't load last visits"
+          description="Clients are fine; Last visit shows — until visits load."
         />
       ) : null}
       {renderList()}

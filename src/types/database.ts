@@ -16,7 +16,9 @@
 // unexposed `private` schema (20261004120000), so they have no foreign keys for PostgREST to infer:
 // their embeds go through computed relationships, SQL functions in `public` named after the embed
 // target (`appointments_employee_view`, `employees_employee_view`, `clients`, `client_locations`,
-// `jobs_employee_view`). Functions lists the invoice write functions (20261009140000 onward), the
+// `jobs_employee_view`). `client_last_visits` (20261221120000) is a security_invoker view over
+// `client_last_visits_on(date)`, admin-only through RLS: per client, last and next visit and days
+// quiet (a SQL integer; null when not quiet). Functions lists the invoice write functions (20261009140000 onward), the
 // RPCs the invoice ledger calls through the typed session client; `p_lines` is the Billed amounts
 // TypeScript priced. It also lists the two Clock correction functions (20261010120000), which refuse
 // through `clock_error` the same way, with the overlap's clashing assignment id in `hint`, and the
@@ -1103,6 +1105,18 @@ export type Database = {
         }
         Relationships: []
       }
+      client_last_visits: {
+        Row: {
+          client_id: string
+          name: string
+          is_active: boolean
+          is_archived: boolean
+          last_visit_date: string | null
+          next_visit_date: string | null
+          days_quiet: number | null
+        }
+        Relationships: []
+      }
       clients_employee_view: {
         Row: {
           id: string
@@ -1146,6 +1160,18 @@ export type Database = {
       cancel_appointments: {
         Args: { p_appointment_ids: string[] }
         Returns: Json
+      }
+      client_last_visits_on: {
+        Args: { p_today: string }
+        Returns: {
+          client_id: string
+          name: string
+          is_active: boolean
+          is_archived: boolean
+          last_visit_date: string | null
+          next_visit_date: string | null
+          days_quiet: number | null
+        }[]
       }
       correct_session_clocks: {
         Args: {

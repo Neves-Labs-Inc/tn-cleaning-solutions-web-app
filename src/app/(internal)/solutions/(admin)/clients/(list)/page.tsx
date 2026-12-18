@@ -19,19 +19,36 @@ type ClientsPageProps = {
   searchParams: Promise<Record<string, SearchParamValue>>;
 };
 
-type ClientRead = Omit<ClientOverviewRow, "location_count" | "owed_cents"> & {
+type LastVisitFields = Pick<
+  ClientOverviewRow,
+  "last_visit_date" | "next_visit_date" | "days_quiet"
+>;
+
+type ClientRead = Omit<
+  ClientOverviewRow,
+  "location_count" | "owed_cents" | keyof LastVisitFields
+> & {
   client_locations: Array<{ count: number }> | null;
+};
+
+const NO_VISIT_DATA: LastVisitFields = {
+  last_visit_date: null,
+  next_visit_date: null,
+  days_quiet: null,
 };
 
 function toOverviewRow(
   client: ClientRead,
   owed: Map<string, number> | null,
+  visits: Map<string, LastVisitFields> | null,
 ): ClientOverviewRow {
   const { client_locations: locations, ...rest } = client;
   return {
     ...rest,
     location_count: locations?.[0]?.count ?? 0,
     owed_cents: owed ? (owed.get(client.id) ?? 0) : null,
+    // A client the view omits has no visit data; an unloaded view blanks all.
+    ...(visits?.get(client.id) ?? NO_VISIT_DATA),
   };
 }
 
@@ -41,8 +58,11 @@ export default async function ClientsPage({
   const query = parseClientsQuery(await searchParams);
   const db = await createClient();
 
-  const [{ data: clients, error: clientsError }, owedInvoices] =
-    await Promise.all([
+  const [
+    { data: clients, error: clientsError },
+    owedInvoices,
+    { data: visits, error: visitsError },
+  ] = await Promise.all([
       db
         .from("clients")
         .select(
@@ -54,11 +74,23 @@ export default async function ClientsPage({
         console.error("Failed to load owed invoices for clients", error);
         return null;
       }),
+      // Likewise a visits failure only blanks Last visit.
+      db
+        .from("client_last_visits")
+        .select("client_id, last_visit_date, next_visit_date, days_quiet"),
     ]);
 
   const owed = owedInvoices ? owedByClient(owedInvoices) : null;
   if (clientsError) console.error('Failed to load clients', clientsError);
-  const rows = (clients ?? []).map((client) => toOverviewRow(client, owed));
+  if (visitsError) console.error("Failed to load last visits", visitsError);
+  const visitsByClient = visitsError
+    ? null
+    : new Map(
+        (visits ?? []).map(({ client_id: id, ...fields }) => [id, fields]),
+      );
+  const rows = (clients ?? []).map((client) =>
+    toOverviewRow(client, owed, visitsByClient),
+  );
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -87,6 +119,7 @@ export default async function ClientsPage({
           hasClients={rows.length > 0}
           query={query}
           isOwedUnavailable={owed === null}
+          isLastVisitUnavailable={visitsByClient === null}
         />
       )}
     </div>
